@@ -10,6 +10,7 @@
 "hook_globs" = ["src/mods/*.c", "src/mods/*.cpp"]
 "session_resources" = true
 "diagnostics_custom" = true
+"diagnostics_recording_feature" = "inputs"
 "build_manifest" = true
 "native_idle_wait_sites" = ["0x800E4F20", "0x800E4F6C"]
 "exclude_hook_sources" = ["src/mods/mmx4_resident.cpp", "src/mods/mmx4_resident_reference.c"]
