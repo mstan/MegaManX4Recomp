@@ -889,7 +889,7 @@ overlay producers; see `DISC_INVENTORY.md`.
 After the production build, run with Python 3.11 or newer:
 
 ```powershell
-Shared developer entry: `python psxrecomp/tools/package_title_release.py package --root . --channel public --bios ORIGINAL_SCPH1001.BIN`.
+python psxrecomp/tools/package_title_release.py package --root . --channel public --bios ORIGINAL_SCPH1001.BIN
   --binary-dir build-coop-playtest --output-dir build-coop-playtest/release-new
 ```
 
