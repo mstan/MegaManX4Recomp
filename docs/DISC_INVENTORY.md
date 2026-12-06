@@ -19,7 +19,7 @@ instructions. It uses the shared psxrecomp
 With a framework checkout containing that tool:
 
 ```sh
-python3 psxrecomp-v4/tools/inspect_disc_inventory.py \
+python3 psxrecomp/tools/inspect_disc_inventory.py \
   --profile aot/disc_inventory.json --cue "mmx4/Mega Man X4.cue" \
   --output build/disc-inventory.json
 ```

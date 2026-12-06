@@ -14,7 +14,7 @@ cd MegaManX4Recomp
 
 Builds use CMake, a C/C++ toolchain, Python, SDL2 and OpenGL. Windows release
 builds use MSYS2/MinGW; Linux builds use GCC and Ninja. Follow the pinned
-[framework's build instructions](../psxrecomp-v4/README.md) for prerequisites
+[framework's build instructions](../psxrecomp/README.md) for prerequisites
 and BIOS generation. OpenBIOS is bundled and can be generated without a retail
 BIOS dump. Do not rely on generated output from a different framework revision.
 
@@ -24,8 +24,8 @@ and `.bin` files under the ignored `mmx4/` directory and extract its
 Do not convert the source disc to a cooked 2048-byte ISO: X4 uses XA sectors.
 
 Build the framework's `psxrecomp-game` and `psxrecomp-bios` emitters first.
-[tools/regen.ps1](../tools/regen.ps1) invokes the game emitter on Windows;
-on Linux run `psxrecomp-v4/recompiler/build/psxrecomp-game --config game.toml`.
+Shared developer entry: `python psxrecomp/tools/title.py build --project-root . --mode release --disc ORIGINAL.cue --bios ORIGINAL_SCPH1001.BIN`.
+on Linux run `psxrecomp/recompiler/build/psxrecomp-game --config game.toml`.
 Generate OpenBIOS with the framework's `tools/regen_bios.sh --config bios/OpenBIOS.toml`.
 Generated C stays in ignored output directories and is never hand-edited.
 
@@ -51,8 +51,8 @@ have an `.exe` suffix. Public Windows packaging also requires
 | --- | --- |
 | [game.toml](../game.toml) | Game generation, hooks and development defaults |
 | [packaging/release](../packaging/release) | Release version and portable defaults |
-| [package_coop_playtest.py](../tools/package_coop_playtest.py) | Package an existing Windows production build |
-| [package_native_appimage.sh](../tools/package_native_appimage.sh) | Package an existing native Linux build |
+Shared developer entry: `python psxrecomp/tools/package_title_release.py package --root . --channel public --bios ORIGINAL_SCPH1001.BIN`.
+Shared developer entry: `python psxrecomp/tools/package_title_release.py package --root . --channel public --bios ORIGINAL_SCPH1001.BIN`.
 | [test_appimage_layout.sh](../tools/test_appimage_layout.sh) | Verify AppImage contents and writable-data behavior |
 | [stage_linux_sources.py](../tools/stage_linux_sources.py) | Snapshot committed source and generated shards for a private Linux build |
 | [test_mmx4_coop_regressions.py](../tools/test_mmx4_coop_regressions.py) | Hidden original-disc scenarios with bounded stage/teleport fixtures |

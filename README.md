@@ -129,7 +129,7 @@ imagery belong to Capcom. You supply the game disc; this is an unofficial projec
 Run the maintained shared command from this repository root:
 
 ```powershell
-psxrecomp-v4/tools/package_title_release.ps1 --channel public --platform windows --jobs 2
+psxrecomp/tools/package_title_release.ps1 --channel public --platform windows --jobs 2
 ```
 
 Use `--channel playtest` for diagnostics enabled by default, and `--platform linux`

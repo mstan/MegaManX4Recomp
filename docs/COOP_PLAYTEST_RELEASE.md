@@ -757,7 +757,7 @@ Prepare a fresh private Linux source snapshot with
 [stage_linux_sources.py](../tools/stage_linux_sources.py), using
 `--require-clean` after the final source and recursive pins are committed.
 After the production rebuild, use
-[package_native_appimage.sh](../tools/package_native_appimage.sh) and
+Shared developer entry: `python psxrecomp/tools/package_title_release.py package --root . --channel public --bios ORIGINAL_SCPH1001.BIN`.
 [test_appimage_layout.sh](../tools/test_appimage_layout.sh). Final execution,
 compatibility and artifact hashes must come from that candidate. The qualified
 runtime was compiled from committed source `d54daed`, framework `4b96c039`,
@@ -889,7 +889,7 @@ overlay producers; see `DISC_INVENTORY.md`.
 After the production build, run with Python 3.11 or newer:
 
 ```powershell
-python tools/package_coop_playtest.py --build-dir build-coop `
+Shared developer entry: `python psxrecomp/tools/package_title_release.py package --root . --channel public --bios ORIGINAL_SCPH1001.BIN`.
   --binary-dir build-coop-playtest --output-dir build-coop-playtest/release-new
 ```
 

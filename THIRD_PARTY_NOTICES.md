@@ -6,13 +6,13 @@ recompiled game code or the game imagery in screenshots.
 
 | Component | License / attribution |
 | --- | --- |
-| PSXRecomp, the pinned runtime and recompiler | [PolyForm Noncommercial 1.0.0](psxrecomp-v4/LICENSE) |
+| PSXRecomp, the pinned runtime and recompiler | [PolyForm Noncommercial 1.0.0](psxrecomp/LICENSE) |
 | recomp-ui | [MIT](recomp-ui/LICENSE) |
-| OpenBIOS and its bundled components | [OpenBIOS notice](psxrecomp-v4/bios/OpenBIOS.LICENSE) |
-| Runtime libraries and bundled toolchain | [Framework attribution](psxrecomp-v4/THIRD_PARTY_ATTRIBUTION.md) and [individual notices](psxrecomp-v4/runtime/licenses) |
+| OpenBIOS and its bundled components | [OpenBIOS notice](psxrecomp/bios/OpenBIOS.LICENSE) |
+| Runtime libraries and bundled toolchain | [Framework attribution](psxrecomp/THIRD_PARTY_ATTRIBUTION.md) and [individual notices](psxrecomp/runtime/licenses) |
 | Launcher fonts and images | [Font notices](recomp-ui/assets/common/fonts/NOTICE.md), [image notices](recomp-ui/assets/common/img/NOTICE.md) |
 | Dear ImGui | [MIT](recomp-ui/src/third_party/imgui/LICENSE.txt) |
-| Shared netplay library | [recomp-net license](psxrecomp-v4/lib/recomp-net/LICENSE) |
+| Shared netplay library | [recomp-net license](psxrecomp/lib/recomp-net/LICENSE) |
 | Fan-subtitled Japanese movies | acediez/Hondoori (English), El Retro Dan (Spanish); [complete roles, source links and preserved readmes](docs/fmv-subtitles/CREDITS.md). Audiovisual data is imported locally, not bundled. |
 
 Future release packaging stages the project license alongside

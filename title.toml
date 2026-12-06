@@ -1,0 +1,48 @@
+["title"]
+"executable" = "MegaManX4Recomp"
+"window_title" = "Mega Man X4"
+"diagnostics_id" = "mmx4.diagnostics"
+"cover" = "recomp/launcher/boxart.tga"
+"widescreen_mod" = "mmx4.enhancement.widescreen"
+
+["build"]
+"netplay" = true
+"hook_globs" = ["src/mods/*.c", "src/mods/*.cpp"]
+"session_resources" = true
+"diagnostics_custom" = true
+"build_manifest" = true
+"native_idle_wait_sites" = ["0x800E4F20", "0x800E4F6C"]
+"exclude_hook_sources" = ["src/mods/mmx4_resident.cpp", "src/mods/mmx4_resident_reference.c"]
+"definitions" = ["MMX4_DIAGNOSTIC_RELEASE_VERSION=\"@VERSION@\""]
+"excluded_builtin_mods" = ["psx.integration.playable-replays"]
+
+[["build"."contracts"]]
+"macro" = "MMX4_COOP_NETPLAY_COMPATIBILITY"
+"files" = ["src/mods/mmx4_asset_tables.h", "src/mods/mmx4_asset_tables.cpp", "src/mods/mmx4_community_assets.h", "src/mods/mmx4_community_patches.cpp", "src/mods/mmx4_localization.cpp", "src/mods/mmx4_language_assets.h", "game.toml", "src/mods/mmx4_coop_plugin.c", "src/mods/mmx4_coop_frontend.inc", "src/mods/mmx4_coop_awards.inc", "src/mods/mmx4_coop_lifecycle.c", "src/mods/mmx4_coop_combat.c", "src/mods/mmx4_coop_assets.c", "src/mods/mmx4_coop_audio.c", "src/mods/mmx4_coop_internal.h", "src/mods/mmx4_coop_assets.h", "src/mods/mmx4_coop_memory.c", "src/mods/mmx4_coop_memory.h", "src/mods/mmx4_coop_texture_cache.c", "src/mods/mmx4_coop_texture_cache.h", "src/mods/mmx4_coop_snapshot.h", "src/mods/mmx4_coop_host_profile.c", "src/mods/mmx4_coop_host_profile.h", "src/mods/mmx4_story_damage.h", "src/mods/mmx4_cheats.c", "src/mods/mmx4_cheats.h", "src/mods/mmx4_nightmare_zero.c", "src/mods/mmx4_coop_views.c", "src/mods/mmx4_coop_views.h", "src/mods/mmx4_coop_split.c", "src/mods/mmx4_coop_web.c", "src/mods/mmx4_coop_bosses.c", "src/mods/mmx4_coop_balance.c", "src/mods/mmx4_coop_assessment.c", "src/mods/mmx4_coop_debug_protocol.c", "src/mods/mmx4_coop_debug_protocol.h", "src/mods/mmx4_diagnostics.cpp", "src/mods/mmx4_diagnostics.h", "src/mods/mmx4_diagnostic_paths.h", "src/mods/mmx4_diagnostic_writer.h", "src/mods/mmx4_diagnostic_mode.h", "src/mods/mmx4_widescreen_plugin.c", "src/mods/mmx4_stage_escape_plugin.c", "src/mods/mmx4_boss_rush_skip_plugin.c", "mods/preloaded/packages/mmx4.coop/0.0.1/manifest.toml", "mods/preloaded/packages/mmx4.coop-stage-select/0.1.0/manifest.toml", "mods/preloaded/packages/mmx4.complete-story/1.0.0/manifest.toml", "mods/preloaded/packages/mmx4.qol.stage-escape/1.0.0/manifest.toml", "mods/preloaded/packages/mmx4.qol.boss-rush-skip/1.0.0/manifest.toml", "@ENGINE@/runtime/src/psx_cycles.c", "@ENGINE@/runtime/include/psx_cycle_freeze.h", "@ENGINE@/runtime/src/render_pass.c", "@ENGINE@/runtime/include/mod_plugins.h", "@ENGINE@/runtime/src/mod_netplay.c", "@ENGINE@/runtime/include/mod_netplay.h", "@ENGINE@/runtime/src/mod_runtime.cpp", "@ENGINE@/runtime/include/mod_runtime.h", "@ENGINE@/runtime/src/mod_texture_banks.c", "@ENGINE@/runtime/src/mod_snapshot.c", "@ENGINE@/runtime/include/mod_snapshot.h", "@ENGINE@/runtime/src/boot_state.c", "@ENGINE@/runtime/include/boot_state.h", "@ENGINE@/runtime/src/memory.c", "@ENGINE@/runtime/include/mod_memory.h", "@ENGINE@/runtime/src/host_osd.c", "@ENGINE@/runtime/include/host_osd.h", "@ENGINE@/runtime/src/gpu.c", "@ENGINE@/runtime/include/mod_capcom_bg2d.h", "@ENGINE@/runtime/src/spu.c", "@ENGINE@/runtime/include/spu.h", "@ENGINE@/runtime/src/mod_guest_services.c"]
+"globs" = []
+"prefix" = "mmx4-coop-delay-v3\n"
+"length" = 40
+"value_prefix" = "mmx4-coop-delay-v3:"
+
+[["build"."contracts"]]
+"macro" = "MMX4_DIAGNOSTIC_BUILD_ID"
+"files" = ["src/mods/mmx4_asset_tables.h", "src/mods/mmx4_asset_tables.cpp", "src/mods/mmx4_community_assets.h", "src/mods/mmx4_community_patches.cpp", "src/mods/mmx4_localization.cpp", "src/mods/mmx4_language_assets.h", "game.toml", "src/mods/mmx4_coop_plugin.c", "src/mods/mmx4_coop_frontend.inc", "src/mods/mmx4_coop_awards.inc", "src/mods/mmx4_coop_lifecycle.c", "src/mods/mmx4_coop_combat.c", "src/mods/mmx4_coop_assets.c", "src/mods/mmx4_coop_audio.c", "src/mods/mmx4_coop_internal.h", "src/mods/mmx4_coop_assets.h", "src/mods/mmx4_coop_memory.c", "src/mods/mmx4_coop_memory.h", "src/mods/mmx4_coop_texture_cache.c", "src/mods/mmx4_coop_texture_cache.h", "src/mods/mmx4_coop_snapshot.h", "src/mods/mmx4_coop_host_profile.c", "src/mods/mmx4_coop_host_profile.h", "src/mods/mmx4_story_damage.h", "src/mods/mmx4_cheats.c", "src/mods/mmx4_cheats.h", "src/mods/mmx4_nightmare_zero.c", "src/mods/mmx4_coop_views.c", "src/mods/mmx4_coop_views.h", "src/mods/mmx4_coop_split.c", "src/mods/mmx4_coop_web.c", "src/mods/mmx4_coop_bosses.c", "src/mods/mmx4_coop_balance.c", "src/mods/mmx4_coop_assessment.c", "src/mods/mmx4_coop_debug_protocol.c", "src/mods/mmx4_coop_debug_protocol.h", "src/mods/mmx4_diagnostics.cpp", "src/mods/mmx4_diagnostics.h", "src/mods/mmx4_diagnostic_paths.h", "src/mods/mmx4_diagnostic_writer.h", "src/mods/mmx4_diagnostic_mode.h", "src/mods/mmx4_widescreen_plugin.c", "src/mods/mmx4_stage_escape_plugin.c", "src/mods/mmx4_boss_rush_skip_plugin.c", "mods/preloaded/packages/mmx4.coop/0.0.1/manifest.toml", "mods/preloaded/packages/mmx4.coop-stage-select/0.1.0/manifest.toml", "mods/preloaded/packages/mmx4.complete-story/1.0.0/manifest.toml", "mods/preloaded/packages/mmx4.qol.stage-escape/1.0.0/manifest.toml", "mods/preloaded/packages/mmx4.qol.boss-rush-skip/1.0.0/manifest.toml", "@ENGINE@/runtime/src/psx_cycles.c", "@ENGINE@/runtime/include/psx_cycle_freeze.h", "@ENGINE@/runtime/src/render_pass.c", "@ENGINE@/runtime/include/mod_plugins.h", "@ENGINE@/runtime/src/mod_netplay.c", "@ENGINE@/runtime/include/mod_netplay.h", "@ENGINE@/runtime/src/mod_runtime.cpp", "@ENGINE@/runtime/include/mod_runtime.h", "@ENGINE@/runtime/src/mod_texture_banks.c", "@ENGINE@/runtime/src/mod_snapshot.c", "@ENGINE@/runtime/include/mod_snapshot.h", "@ENGINE@/runtime/src/boot_state.c", "@ENGINE@/runtime/include/boot_state.h", "@ENGINE@/runtime/src/memory.c", "@ENGINE@/runtime/include/mod_memory.h", "@ENGINE@/runtime/src/host_osd.c", "@ENGINE@/runtime/include/host_osd.h", "@ENGINE@/runtime/src/gpu.c", "@ENGINE@/runtime/include/mod_capcom_bg2d.h", "@ENGINE@/runtime/src/spu.c", "@ENGINE@/runtime/include/spu.h", "@ENGINE@/runtime/src/mod_guest_services.c"]
+"globs" = []
+"prefix" = "mmx4-coop-delay-v3\n"
+"length" = 40
+"value_prefix" = "mmx4-coop-delay-v3:"
+
+[["build"."contracts"]]
+"macro" = "MMX4_STARTUP_BUILD_ID"
+"files" = ["src/mods/mmx4_asset_tables.h", "src/mods/mmx4_asset_tables.cpp", "src/mods/mmx4_community_assets.h", "src/mods/mmx4_community_patches.cpp", "src/mods/mmx4_localization.cpp", "src/mods/mmx4_language_assets.h", "game.toml", "src/mods/mmx4_coop_plugin.c", "src/mods/mmx4_coop_frontend.inc", "src/mods/mmx4_coop_awards.inc", "src/mods/mmx4_coop_lifecycle.c", "src/mods/mmx4_coop_combat.c", "src/mods/mmx4_coop_assets.c", "src/mods/mmx4_coop_audio.c", "src/mods/mmx4_coop_internal.h", "src/mods/mmx4_coop_assets.h", "src/mods/mmx4_coop_memory.c", "src/mods/mmx4_coop_memory.h", "src/mods/mmx4_coop_texture_cache.c", "src/mods/mmx4_coop_texture_cache.h", "src/mods/mmx4_coop_snapshot.h", "src/mods/mmx4_coop_host_profile.c", "src/mods/mmx4_coop_host_profile.h", "src/mods/mmx4_story_damage.h", "src/mods/mmx4_cheats.c", "src/mods/mmx4_cheats.h", "src/mods/mmx4_nightmare_zero.c", "src/mods/mmx4_coop_views.c", "src/mods/mmx4_coop_views.h", "src/mods/mmx4_coop_split.c", "src/mods/mmx4_coop_web.c", "src/mods/mmx4_coop_bosses.c", "src/mods/mmx4_coop_balance.c", "src/mods/mmx4_coop_assessment.c", "src/mods/mmx4_coop_debug_protocol.c", "src/mods/mmx4_coop_debug_protocol.h", "src/mods/mmx4_diagnostics.cpp", "src/mods/mmx4_diagnostics.h", "src/mods/mmx4_diagnostic_paths.h", "src/mods/mmx4_diagnostic_writer.h", "src/mods/mmx4_diagnostic_mode.h", "src/mods/mmx4_widescreen_plugin.c", "src/mods/mmx4_stage_escape_plugin.c", "src/mods/mmx4_boss_rush_skip_plugin.c", "mods/preloaded/packages/mmx4.coop/0.0.1/manifest.toml", "mods/preloaded/packages/mmx4.coop-stage-select/0.1.0/manifest.toml", "mods/preloaded/packages/mmx4.complete-story/1.0.0/manifest.toml", "mods/preloaded/packages/mmx4.qol.stage-escape/1.0.0/manifest.toml", "mods/preloaded/packages/mmx4.qol.boss-rush-skip/1.0.0/manifest.toml", "@ENGINE@/runtime/src/psx_cycles.c", "@ENGINE@/runtime/include/psx_cycle_freeze.h", "@ENGINE@/runtime/src/render_pass.c", "@ENGINE@/runtime/include/mod_plugins.h", "@ENGINE@/runtime/src/mod_netplay.c", "@ENGINE@/runtime/include/mod_netplay.h", "@ENGINE@/runtime/src/mod_runtime.cpp", "@ENGINE@/runtime/include/mod_runtime.h", "@ENGINE@/runtime/src/mod_texture_banks.c", "@ENGINE@/runtime/src/mod_snapshot.c", "@ENGINE@/runtime/include/mod_snapshot.h", "@ENGINE@/runtime/src/boot_state.c", "@ENGINE@/runtime/include/boot_state.h", "@ENGINE@/runtime/src/memory.c", "@ENGINE@/runtime/include/mod_memory.h", "@ENGINE@/runtime/src/host_osd.c", "@ENGINE@/runtime/include/host_osd.h", "@ENGINE@/runtime/src/gpu.c", "@ENGINE@/runtime/include/mod_capcom_bg2d.h", "@ENGINE@/runtime/src/spu.c", "@ENGINE@/runtime/include/spu.h", "@ENGINE@/runtime/src/mod_guest_services.c"]
+"globs" = []
+"prefix" = "mmx4-coop-delay-v3\n"
+"length" = 40
+"value_prefix" = "mmx4-coop-delay-v3:"
+
+[["build"."implementations"]]
+"name" = "resident-loading"
+"contract" = "slus00561-arc-callback-v1"
+"hle_sources" = ["src/mods/mmx4_resident.cpp"]
+"lle_sources" = ["src/mods/mmx4_resident_reference.c"]
+"contract_files" = ["src/mods/mmx4_resident_catalog.h", "psxrecomp/runtime/include/mod_resident_sector.hpp"]
