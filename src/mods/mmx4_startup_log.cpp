@@ -1,6 +1,7 @@
 #include "mmx4_startup_log.h"
 #include "mmx4_diagnostic_paths.h"
 #include "execution_profile.h"
+#include "psx_path_utf8.h"
 #include <cerrno>
 #include <chrono>
 #include <cstdio>
@@ -87,7 +88,7 @@ struct StartupLog {
             file=open(destination.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC,0666);
 #endif
             if(file<0)throw std::runtime_error("cannot open startup log");
-            path=destination.u8string();
+            path=psx_path::utf8(destination);
             if(original<0) {
                 // A Windows GUI launch may have no stderr. Give its FILE a
                 // real destination instead of dropping all startup errors.

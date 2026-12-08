@@ -11,10 +11,10 @@ from acediez/Hondoori (English) and El Retro Dan (Spanish), with
 
 **X and Zero. Together.**
 
-Mega Man X4 on Windows and Linux. **1.0.27 Stable Public Beta**, with two-player co-op.
+Mega Man X4 on Windows and Linux. **1.0.38-alpha.1 Public Beta**, with two-player co-op.
 Bring a friend through X's or Zero's campaign, on one computer or over netplay.
 
-**[Downloads](https://github.com/mstan/MegaManX4Recomp/releases)** · [What's new in 1.0.27](RELEASE_NOTES.md) · [Known issues](docs/COOP_PLAYTEST_FEEDBACK_20261010.md)
+**[Downloads](https://github.com/mstan/MegaManX4Recomp/releases)** · [What's new in 1.0.38-alpha.1](RELEASE_NOTES.md) · [Known issues](docs/COOP_PLAYTEST_FEEDBACK_20261010.md)
 
 <p align="center">
   <img src="docs/images/coop-jungle.png" width="640" alt="X and Zero together at the Jungle waterfall, with vertically stacked lifebars">
@@ -129,7 +129,7 @@ imagery belong to Capcom. You supply the game disc; this is an unofficial projec
 Run the maintained shared command from this repository root:
 
 ```powershell
-psxrecomp-v4/tools/package_title_release.ps1 --channel public --platform windows --jobs 2
+psxrecomp/tools/package_title_release.ps1 --channel public --platform windows --jobs 2
 ```
 
 Use `--channel playtest` for diagnostics enabled by default, and `--platform linux`

@@ -4,7 +4,7 @@ schema = 1
 name = "MegaManX4Recomp"
 display_name = "Mega Man X4 Recompiled"
 exe_name = "MegaManX4Recomp"
-version_file = "packaging/release/VERSION"
+version_file = "VERSION"
 player_game_toml = "packaging/release/game.toml"
 launcher_boxart = "recomp/launcher/boxart.tga"
 
@@ -21,7 +21,7 @@ mode = "none"
 cps = false
 
 [overlay_toolchain]
-ship = true
+ship = false
 
 # X4's existing mmx4.diagnostics has its own optional "inputs" feature.
 # It is staged from the built catalog, not the shared recording/osd package.
@@ -61,7 +61,6 @@ files = [
 ]
 
 [linux]
-app_run = "packaging/linux/AppRun"
 desktop_file = "packaging/linux/io.github.mstan.MegaManX4Recomp.desktop"
 icon = "recomp/launcher/boxart.tga"
 payload_dir = "megamanx4recomp"

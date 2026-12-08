@@ -10,10 +10,12 @@
 #include "memcard.h"
 #include "savestate.h"
 #include "sio.h"
+#include "replay_frontend.h"
 extern "C" {
 #include "mmx4_coop_internal.h"
 }
 #include "mmx4_diagnostics.h"
+#include "psx_path_utf8.h"
 #include "mmx4_diagnostic_paths.h"
 #include "mmx4_diagnostic_writer.h"
 #include <array>
@@ -278,10 +280,10 @@ void begin() {
                 if(!out)throw std::runtime_error("cannot mark absent card");
             }
         }
-        recording_location("Recording: "+std::filesystem::absolute(folder).make_preferred().u8string()+
+        recording_location("Recording: "+psx_path::utf8(std::filesystem::absolute(folder).make_preferred())+
             "\nAfter reproducing the bug, quit normally and zip this entire session folder."
             "\nIt includes starting game saves; do not include the game disc or BIOS.");
-        fprintf(stderr,"mmx4.diagnostics: recording %s\n",folder.u8string().c_str());
+        fprintf(stderr,"mmx4.diagnostics: recording %s\n",psx_path::utf8(folder).c_str());
         fflush(stderr);
         pending_baseline.clear();
     }catch(const std::exception& error) {
@@ -439,12 +441,15 @@ void reset_recording() {
     host_osd_set_diagnostics(nullptr,nullptr);
 }
 void reset_session() {
+    replay_recording_request(0);
     recording_enabled=display_enabled=false;
     reset_recording();
 }
 void activate() {
     recording_enabled=true;
     reset_recording();
+    // The playable format contains P1 only. Co-op keeps both support-log streams.
+    replay_recording_request(!mod_runtime_snapshot_package_active("mmx4.coop"));
 }
 void activate_display() {display_enabled=true;}
 int display_inputs(CPUState *cpu,uint32_t address) {
