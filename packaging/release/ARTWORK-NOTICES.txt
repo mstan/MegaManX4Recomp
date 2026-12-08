@@ -1,0 +1,6 @@
+Documentation screenshots
+
+These images are included from the project's committed documentation screenshots.
+Original-game artwork remains subject to its existing copyrights. No additional
+licence is claimed for that artwork. The images illustrate the game and its
+documented presentation and controls.
