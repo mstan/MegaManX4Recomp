@@ -18,7 +18,11 @@
   "start": {
     "program": ["MegaManX4Recomp.exe", "MegaManX4Recomp-linux-x86_64.AppImage"],
     "args": ["--disc", "{input:game}"],
-    "env": { "MMX4_RECOMP_DATA_DIR": "{data}" }
+    "env": {
+      "MMX4_RECOMP_DATA_DIR": "{data}",
+      "PSX_RESIDENT_CACHE": "{data}/cache/resident",
+      "XDG_CACHE_HOME": "{data}/cache"
+    }
   },
   "settings": [
     {
@@ -34,10 +38,7 @@
   ],
   "saves": ["{install}/saves", "{data}/saves"],
   "folders": {
-    "logs": [
-      { "path": "{install}/saves/diagnostics", "if": "{install}/MegaManX4Recomp.exe" },
-      { "path": "{data}/saves/diagnostics" }
-    ],
+    "logs": [{ "path": "{data}/diagnostics" }],
     "mods": [
       { "path": "{install}/mods", "if": "{install}/MegaManX4Recomp.exe" },
       { "path": "{data}/mods" }
