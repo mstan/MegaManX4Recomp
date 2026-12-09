@@ -5,6 +5,8 @@
 
 # Mega Man X4 Recompiled
 
+<a href="https://recomplauncher.com/game/megamanx4recomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 [Fan-subtitled Japanese FMVs](docs/FMV_SUBTITLES.md): one optional Japanese FMVs mod with a subtitle dropdown
 from acediez/Hondoori (English) and El Retro Dan (Spanish), with
 [full attribution and preserved upstream readmes](docs/fmv-subtitles/CREDITS.md).

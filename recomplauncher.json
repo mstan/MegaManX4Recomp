@@ -1,0 +1,55 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Mega Man X4 Recompiled",
+  "repo": "mstan/MegaManX4Recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your original Mega Man X4 (USA) disc, SLUS-00561: the .cue with its .bin, or a .chd",
+      "help": "Only the unmodified original disc works. Not a 2048-byte .iso: it loses the game's movies and music.",
+      "formats": [{ "type": "file", "extensions": ["cue", "bin", "chd"] }],
+      "check": { "ids": ["SLUS-00561"] },
+      "dumps": [
+        { "name": "USA", "size": 592217136, "crc32": "84774766" }
+      ]
+    }
+  ],
+  "start": {
+    "program": ["MegaManX4Recomp.exe", "MegaManX4Recomp-linux-x86_64.AppImage"],
+    "args": ["--disc", "{input:game}"],
+    "env": {
+      "MMX4_RECOMP_DATA_DIR": "{data}",
+      "PSX_RESIDENT_CACHE": "{data}/cache/resident",
+      "XDG_CACHE_HOME": "{data}/cache"
+    }
+  },
+  "settings": [
+    {
+      "id": "own_launcher",
+      "label": "Game's Launcher Window",
+      "help": "Mods, co-op, controls and netplay are set up there. Skip it to start the game with your last choices.",
+      "in": "args",
+      "choices": [
+        { "label": "Show", "args": [] },
+        { "label": "Skip", "args": ["--no-launcher"] }
+      ]
+    }
+  ],
+  "saves": ["{install}/saves", "{data}/saves"],
+  "folders": {
+    "logs": [{ "path": "{data}/diagnostics" }],
+    "mods": [
+      { "path": "{install}/mods", "if": "{install}/MegaManX4Recomp.exe" },
+      { "path": "{data}/mods" }
+    ]
+  },
+  "actions": [
+    { "id": "mods", "label": "Open Mods Folder", "open": "mods" },
+    { "id": "logs", "label": "Open Diagnostics Folder", "open": "logs" }
+  ],
+  "system": {
+    "windows": { "graphics": { "opengl": "3.3" } },
+    "linux": { "glibc": "2.38", "graphics": { "opengl": "3.3" } }
+  }
+}
