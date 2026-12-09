@@ -20,6 +20,14 @@ inline std::filesystem::path mmx4_diagnostic_application_directory() {
     if(!n || n>=path.size())throw std::runtime_error("cannot locate executable");
     return std::filesystem::path(path.data()).parent_path();
 #else
+    /* RecompLauncher runs the unpacked AppImage, where the executable's own
+     * folder is replaced on every update. Its data folder is where AppRun
+     * keeps saves for that run, so recordings stay beside them. */
+    const char *launcher_data=std::getenv("RECOMPLAUNCHER_DATA");
+    if(launcher_data && launcher_data[0]) {
+        auto path=std::filesystem::u8path(launcher_data);
+        if(path.is_absolute())return path;
+    }
     /* AppRun preserves APPIMAGE under RECOMP_APPIMAGE_PATH before unsetting
      * APPIMAGE. The real executable lives inside the read-only temporary mount. */
     const char *appimage=std::getenv("RECOMP_APPIMAGE_PATH");
