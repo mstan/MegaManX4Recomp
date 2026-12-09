@@ -135,7 +135,10 @@ int main(int argc,char **argv) {
     unsetenv("APPIMAGE");
     setenv("RECOMPLAUNCHER_DATA","/tmp/mmx4-launcher/recompdata",1);
     CHECK(mmx4_diagnostic_application_directory()==std::filesystem::path("/tmp/mmx4-launcher/recompdata"));
+    CHECK(mmx4_diagnostic_folder(mmx4_diagnostic_application_directory())==
+          std::filesystem::path("/tmp/mmx4-launcher/recompdata/diagnostics"));
     unsetenv("RECOMPLAUNCHER_DATA");
+    CHECK(mmx4_diagnostic_folder("/tmp/mmx4-app")==std::filesystem::path("/tmp/mmx4-app/saves/diagnostics"));
 #endif
     save_root=argc>1?argv[1]:"diagnostic-test-output";
     save_root+="/"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
