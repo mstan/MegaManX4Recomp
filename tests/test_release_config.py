@@ -1,5 +1,6 @@
 """Small source-only checks for portable defaults and title address contracts."""
 from pathlib import Path
+import re
 import unittest
 import tomllib
 
@@ -12,13 +13,28 @@ def config(path):
 
 
 class ReleaseConfigTest(unittest.TestCase):
-    def test_original_disc_is_required_even_without_mods(self):
-        expected = ["3ceab06ac99add4035f912188bcbf5b16c02056f46a33d38ff0c8dbce6cb613b"]
-        expected_mount = ["9bec883757c28ac6642f4e9a7952b3ef39cc519b4ad14dde500e32f9ea13bf64"]
+    def test_original_game_data_is_required_even_without_mods(self):
+        # The program and every ARC file, but no movie, music or voice file and
+        # no whole image: another dump with the same game data must start.
+        catalog = dict(re.findall(
+            r'\{"(ARC/[^"]+)", \d+, "([0-9a-f]{64})"\}',
+            (ROOT / "src/mods/mmx4_resident_catalog.h").read_text(encoding="utf-8")))
+        # The catalog hashes these three to the end of their last sector.
+        padded = {"ARC/MOJIPAT.ARC", "ARC/PL00SEP.ARC", "ARC/PL01SEP.ARC"}
         for path in (ROOT / "game.toml", ROOT / "packaging/release/game.toml"):
             with self.subTest(path=path):
-                self.assertEqual(config(path)["game"]["required_disc_sha256"], expected)
-                self.assertEqual(config(path)["game"]["required_disc_fps"], expected_mount)
+                game = config(path)["game"]
+                self.assertNotIn("required_disc_sha256", game)
+                self.assertNotIn("required_disc_fps", game)
+                files = game["required_disc_files"]
+                self.assertEqual(set(files), set(catalog) | {"SLUS_005.61"})
+                self.assertEqual({k: files[k] for k in set(catalog) - padded},
+                                 {k: v for k, v in catalog.items() if k not in padded})
+        packages = (ROOT / "mods/preloaded/packages").rglob("manifest.toml")
+        for manifest in packages:
+            for target in config(manifest)["target"]:
+                for name, digest in target["disc_files"].items():
+                    self.assertEqual(files[name], digest, f"{manifest}: {name}")
 
     def test_two_player_launcher_contract(self):
         # This selects both the visible Netplay entry point and the P2

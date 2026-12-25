@@ -1,5 +1,9 @@
 # Original-disc validation hotfix
 
+> Superseded on 2026-12-25: the gate now checks the original program and all
+> `ARC` data files instead of one whole image, so another dump of the same game
+> starts. See [DISC.md](../DISC.md). The text below records v1.0.4.
+
 The v1.0.3 Windows release accepts the verified original USA CUE/BIN with
 Custom Renderer enabled, including fixed 16:9. The reported package-target
 error could not be reproduced with that image. No original-disc target was
