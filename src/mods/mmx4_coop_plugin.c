@@ -45,7 +45,7 @@ typedef struct {
     uint32_t sprites, assembly, colors, palette;
     uint32_t menu[5],menu_gfx;
     uint16_t *ui_pixels;
-    uint8_t *file; uint32_t size; Mmx4Asset compressed,script,secondary_assembly; unsigned loaded,initialized;
+    uint8_t *file; uint32_t size; Mmx4Asset compressed,script; unsigned loaded,initialized;
 } CharacterAssets;
 typedef struct {
     uint8_t *file;uint32_t size;
@@ -86,7 +86,7 @@ static const unsigned resource_offsets[9]={0x14,0x1C,0x24,0x28,0x34,0x38,0x3C,0x
 static uint8_t saved_dirty;
 static uint8_t saved_cheat;
 static unsigned zero_buster;
-static uint32_t saved_zero_bank_size,saved_secondary_assembly;
+static uint32_t saved_zero_bank_size;
 static uint8_t saved_zero_bank[0xA000],zero_bank_work[0xA000];
 static uint16_t previous_input;
 static unsigned counterpart;
@@ -172,10 +172,9 @@ static int prepare_ui_layout(void) {
     }
     free(file);ui_layout_ready=(unsigned)valid;return valid;
 }
-static int retain_ui(CharacterAssets *a,const Mmx4Asset *v) {
-    unsigned type=v->type&255,layout=(v->type>>8)&255;
-    if(!ui_layout_ready || type>10 || layout>2 || v->size%2048)return 0;
-    unsigned x=ui_layout[type][0],y=ui_layout[type][1],base_y=y&256;
+static int retain_ui_at(CharacterAssets *a,const Mmx4Asset *v,unsigned x,unsigned y) {
+    unsigned layout=(v->type>>8)&255,base_y=y&256;
+    if(layout>2 || v->size%2048)return 0;
     for(size_t at=0;at<v->size;at+=2048) {
         if(x+64>1024 || y+16>512)return 0;
         for(unsigned row=0;row<16;++row)for(unsigned column=0;column<64;++column) {
@@ -186,6 +185,10 @@ static int retain_ui(CharacterAssets *a,const Mmx4Asset *v) {
         else y+=16;
     }
     return 1;
+}
+static int retain_ui(CharacterAssets *a,const Mmx4Asset *v) {
+    unsigned type=v->type&255;
+    return ui_layout_ready && type<=10 && retain_ui_at(a,v,ui_layout[type][0],ui_layout[type][1]);
 }
 static int prepare_ultimate_archive(void) {
     XArchive *u=&ultimate_archive;
@@ -209,8 +212,7 @@ static int prepare_ultimate_archive(void) {
         Mmx4Asset normal,ultimate;
         if(!mmx4_coop_arc_asset(assets[0].file,assets[0].size,shared[i],&normal) ||
            !mmx4_coop_arc_asset(u->file,u->size,shared[i],&ultimate) ||
-           normal.type!=ultimate.type || normal.size!=ultimate.size ||
-           memcmp(normal.data,ultimate.data,normal.size))return 0;
+           !mmx4_coop_same_asset(&normal,&ultimate))return 0;
     }
     u->loaded=1;return 1;
 }
@@ -253,18 +255,17 @@ static int prepare_character(unsigned character,int initialize_guest) {
         if(i==4)a->script=v;
         if(initialize_guest)project(a->menu[i],v.data,v.size);
     }
-    if(character==1 && zero_buster) {
-        if(!mmx4_coop_arc_asset(a->file,a->size,16,&a->secondary_assembly) ||
-           a->secondary_assembly.type!=0x10003u || a->secondary_assembly.size>0x8000u ||
-           a->script.type!=0x15u)return 0;
-        if(initialize_guest)project(a->sprites+0x58000u,a->secondary_assembly.data,a->secondary_assembly.size);
-    }
-    Mmx4Asset ui,gfx;
+    /* Zero Buster's shot pictures. The game loads this member to VRAM only,
+     * and the patch moves its type 3 slot (800F1620) from 576,0 to 320,48. */
+    Mmx4Asset ui,gfx,shots;
+    if(character==1 && zero_buster && (a->script.type!=0x15u ||
+       !mmx4_coop_arc_asset(a->file,a->size,16,&shots) || shots.type!=0x10003u))return 0;
     if(!mmx4_coop_arc_asset(a->file,a->size,1,&ui) ||
        !mmx4_coop_arc_asset(a->file,a->size,5,&gfx) || gfx.size!=0x8000)return 0;
     if(!a->loaded) {
         if(!a->ui_pixels)a->ui_pixels=calloc(1024*512,sizeof(uint16_t));
         if(!a->ui_pixels || !retain_ui(a,&ui) || !retain_ui(a,&gfx) ||
+           (character==1 && zero_buster && !retain_ui_at(a,&shots,320,48)) ||
            !mmx4_coop_audio_prepare(character,a->file,a->size,0))return 0;
         a->loaded=1;
     }
@@ -298,13 +299,14 @@ static void enter_second(void) {
     if(zero_buster && counterpart==1) {
         /* Preserve both characters' complete banks, including the patch's
          * mutable controller state. The private bank is part of mod RAM and
-         * therefore follows normal snapshot/rollback capture. */
+         * therefore follows normal snapshot/rollback capture. SCRATCH+20 stays
+         * the stage's shared sprite table: enemies and effects also start and
+         * draw on P2's turn. With X first, reserve_zero_bank keeps that table
+         * clear of this address. */
         saved_zero_bank_size=a->script.size;
         capture(ZERO_BUSTER_BANK,saved_zero_bank,saved_zero_bank_size);
         capture(a->menu[4],zero_bank_work,saved_zero_bank_size);
         project(ZERO_BUSTER_BANK,zero_bank_work,saved_zero_bank_size);
-        saved_secondary_assembly=psx_mod_read_word(SCRATCH+0x20);
-        psx_mod_write_word(SCRATCH+0x20,a->sprites+0x58000u);
     }
     saved_dirty=psx_mod_read_byte(0x80166BB0);
 }
@@ -313,7 +315,6 @@ static void leave_second(void) {
         capture(ZERO_BUSTER_BANK,zero_bank_work,saved_zero_bank_size);
         project(assets[counterpart].menu[4],zero_bank_work,saved_zero_bank_size);
         project(ZERO_BUSTER_BANK,saved_zero_bank,saved_zero_bank_size);
-        psx_mod_write_word(SCRATCH+0x20,saved_secondary_assembly);
         saved_zero_bank_size=0;
     }
     capture_player(&second);
@@ -1323,7 +1324,12 @@ static void render_actor(CPUState *cpu,uint32_t actor,uint32_t base,unsigned cha
     if(end<start || end-base>40000 || (end-start)%40) { failed=4;return; }
     uint32_t assembly=psx_mod_read_word(actor+0x3C);
     uint32_t assembly_base=primary?psx_mod_read_word(SCRATCH+0x1C):a->assembly;
-    if(!compressed && (assembly<assembly_base || assembly-assembly_base>=0xC000))return;
+    /* Zero Buster's shots keep their sprite list in his own bank, which is in
+     * place while P2 draws. Their pictures come from retain_ui(shots). */
+    int zero_shot=!primary && character==1 && saved_zero_bank_size &&
+        assembly>=ZERO_BUSTER_BANK && assembly-ZERO_BUSTER_BANK<saved_zero_bank_size;
+    if(!compressed && !zero_shot &&
+       (assembly<assembly_base || assembly-assembly_base>=0xC000))return;
     uint32_t expanded=base+40000+(start-base)*2;
     for(uint32_t at=start;at<end;at+=40,expanded+=80,mode+=8) {
         uint32_t q[10];for(unsigned i=0;i<10;++i)q[i]=psx_mod_read_word(at+i*4);
@@ -1591,7 +1597,7 @@ typedef struct {
     uint32_t resources[9],world_packet_used;
     unsigned projected,rendering,hud_call,upload_guard,failed,menu_texture_owner;
     uint8_t dirty,cheat;
-    uint32_t zero_bank_size,secondary_assembly;
+    uint32_t zero_bank_size;
     uint8_t zero_bank[0xA000];
 } LocalViewContext;
 static void local_context_save(LocalViewContext *context) {
@@ -1600,14 +1606,14 @@ static void local_context_save(LocalViewContext *context) {
     context->upload_guard=upload_guard;context->failed=failed;context->menu_texture_owner=menu_texture_owner;
     context->dirty=saved_dirty;context->cheat=saved_cheat;
     memcpy(context->resources,saved_resources,sizeof saved_resources);
-    context->zero_bank_size=saved_zero_bank_size;context->secondary_assembly=saved_secondary_assembly;
+    context->zero_bank_size=saved_zero_bank_size;
     if(saved_zero_bank_size)memcpy(context->zero_bank,saved_zero_bank,saved_zero_bank_size);
     mmx4_coop_lifecycle_view_save();mmx4_widescreen_view_save();
 }
 static void local_context_restore(const LocalViewContext *context) {
     first=context->first;second=context->second;
     memcpy(saved_resources,context->resources,sizeof saved_resources);
-    saved_zero_bank_size=context->zero_bank_size;saved_secondary_assembly=context->secondary_assembly;
+    saved_zero_bank_size=context->zero_bank_size;
     if(saved_zero_bank_size)memcpy(saved_zero_bank,context->zero_bank,saved_zero_bank_size);
     world_packet_used=context->world_packet_used;saved_dirty=context->dirty;saved_cheat=context->cheat;
     projected=context->projected;rendering=context->rendering;hud_call=context->hud_call;

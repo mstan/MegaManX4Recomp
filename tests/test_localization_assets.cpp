@@ -29,6 +29,7 @@ static auto& entries() {static std::map<std::string,PSXModFunctionEntryCallback>
 static std::shared_ptr<const std::vector<uint8_t>> donor_bytes;
 static std::vector<uint8_t> community_payload;
 static unsigned community_mask;
+static bool coop;
 static std::map<std::string,uint32_t> replacement_lbas;
 static std::vector<uint8_t> catalog,ram(2*1024*1024),exe;
 static std::map<uint32_t,uint8_t> aperture;
@@ -43,6 +44,7 @@ int psx_mod_register_session_reset_plugin(const char* id,Call cb) {resetters()[i
 int psx_mod_register_vblank_plugin(const char* id,Call cb) {ticks()[id]=cb;return 1;}
 int psx_mod_register_savestate_plugin(const char* id,Call cb) {restores()[id]=cb;return 1;}
 int psx_mod_feature_active(const char* package,const char* feature) {
+    if(!std::strcmp(package,"mmx4.coop"))return coop && !std::strcmp(feature,"coop");
     if(std::strcmp(package,"mmx4.community-patches"))return 0;
     const char* names[]={"zero-buster","transparent-hud","hybrid-buster","plasma-boss-filter"};
     for(unsigned i=0;i<4;++i)if(!std::strcmp(feature,names[i]))return (community_mask&(1u<<i))!=0;
@@ -380,6 +382,35 @@ static void translation_with_community(int argc,char** argv) {
             std::cout<<"PASS: "<<language<<" + community mask "<<mask<<(disc?" (disc)":"")<<": 156 messages, banks";
             for(unsigned i=0;i<3;++i)std::cout<<' '<<patched[i][15].data.size()<<"->"<<sizes[i];
             std::cout<<'\n';
+        }
+        // Co-op swaps Zero Buster's bank in at a fixed address. With X first,
+        // the data shared by both players has to load after its last byte.
+        if(disc)for(unsigned mask:{0u,1u,3u,5u,14u,15u})for(bool translate:{false,true}) {
+            std::array<Mmx4Community::Archives,2> mounted;
+            for(unsigned on=0;on<2;++on) {
+                coop=on!=0;
+                if(translate)prepare(mask,bundled);
+                else {
+                    for(const auto& cb:resetters())cb.second();
+                    community_mask=mask;replacements=stock;replacement_lbas.clear();next_lba=251793;
+                    for(unsigned bit=0;bit<4;++bit)if(mask&(1u<<bit))activation().at(plugins[bit])();
+                }
+                for(unsigned i=0;i<3;++i)mounted[on][i]=unpack(read_file(names[i]));
+            }
+            coop=false;
+            for(unsigned i=0;i<3;++i) {
+                const auto& off=mounted[0][i];const auto& on=mounted[1][i];
+                check(on.size()==off.size(),"co-op layout keeps every member");
+                for(size_t n=0;n<on.size();++n)if(n!=15 || i==1 || !(mask&1))
+                    check(on[n].type==off[n].type && on[n].data==off[n].data,"co-op layout changes only X's bank");
+                if(i==1 || !(mask&1))continue;
+                check(resident_size(off)<resident_size(mounted[0][1]),"X's own archive is too short");
+                check(resident_size(on)==resident_size(mounted[1][1]),"X's archive ends where Zero's does");
+                const auto& a=off[15].data;const auto& b=on[15].data;
+                check(std::equal(a.begin(),a.end(),b.begin()) &&
+                    std::all_of(b.begin()+a.size(),b.end(),[](uint8_t v){return !v;}),"X's messages only gain free room");
+            }
+            std::cout<<"PASS: "<<language<<(translate?"":" (off)")<<" co-op layout, community mask "<<mask<<'\n';
         }
         // An older edited catalog has no Hybrid Buster text: English stays.
         const std::string json(bundled.begin(),bundled.end());

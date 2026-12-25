@@ -1,5 +1,26 @@
 # Mega Man X4 Recompiled release notes
 
+## v1.0.38 - Co-op with Zero Buster, Widescreen fixes, more disc copies
+
+New since 1.0.38 Alpha 2:
+
+- Co-op with the Zero Buster mod works again with X as Player 1. Both players and parts of the stage no longer vanish near some enemies.
+- Zero's buster shots are visible when he is Player 2.
+
+New since 1.0.33, the last regular release:
+
+- Four optional community patches by flpstrike, with Z-Buster sprites by hasungkee: Zero Buster (X5), HUD with Real Transparency, Hybrid Buster and Plasma Ball Boss Filter.
+- Optional Nightmare Zero palette.
+- The screen shake after big hits matches the original game again, and no longer jumps to the side in Widescreen.
+- Gunner Sigma can no longer be hit before his health bar is filled.
+- The lava in Magma Dragoon's stage moves across the whole Widescreen picture.
+- The game and its mods accept any copy of the USA version whose program and game data are original.
+- The Spanish and Portuguese translations work together with the community patches. The new Hybrid Buster lines still need a check by a native speaker.
+- If a mod cannot be used, a message says why instead of the game closing.
+
+Memory cards are kept. Save states from older versions do not load. Netplay
+players need the same release.
+
 ## v1.0.38-alpha.2 - Widescreen fixes and more disc copies
 
 - The screen shake after big hits matches the original game again, and no longer jumps to the side in Widescreen.

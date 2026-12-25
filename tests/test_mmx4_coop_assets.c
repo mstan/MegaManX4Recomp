@@ -121,6 +121,14 @@ int main(int argc,char **argv) {
     CHECK(!mmx4_coop_arc_asset(arc,sizeof arc,1,&a));
     CHECK(!mmx4_coop_arc_asset(arc,sizeof arc-1,0,&a));
     arc[13]=32;CHECK(!mmx4_coop_arc_asset(arc,sizeof arc,0,&a));
+    const unsigned char text[]={7,8,9,0,0,0},other[]={7,8,9,0,0,1};
+    Mmx4Asset shorter=a,longer=a,changed=a;
+    shorter.type=longer.type=changed.type=0x15;shorter.data=longer.data=text;changed.data=other;
+    shorter.size=3;longer.size=changed.size=6;
+    CHECK(mmx4_coop_same_asset(&shorter,&longer)&&mmx4_coop_same_asset(&longer,&shorter));
+    CHECK(!mmx4_coop_same_asset(&shorter,&changed)&&!mmx4_coop_same_asset(&longer,&changed));
+    shorter.type=longer.type=4;
+    CHECK(!mmx4_coop_same_asset(&shorter,&longer)&&mmx4_coop_same_asset(&longer,&longer));
     for(int i=1;i<argc;++i)CHECK(!original(argv[i]));
     puts("co-op asset checks passed");return 0;
 }

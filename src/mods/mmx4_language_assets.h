@@ -70,6 +70,25 @@ inline std::vector<uint8_t> pack(const std::vector<Member>& members,const std::v
     }
     put32(data,4,uint32_t(data.size()));return data;
 }
+// The game loads a player archive's resident members (types below 0x10000)
+// back to back, word aligned. What it loads next starts after the last one.
+inline size_t resident_size(const std::vector<Member>& members) {
+    size_t size=0;
+    for(const auto& m:members)if(m.type<0x10000)size+=(m.data.size()+3)&~size_t(3);
+    return size;
+}
+// Zero Buster's code sits at one fixed address in Zero's message bank. Co-op
+// swaps that bank in while Zero is player two, so with X as player one nothing
+// shared may load there: X's bank grows until his archive is as long as Zero's.
+inline bool reserve_zero_bank(std::vector<Member>& x,const std::vector<Member>& zero) {
+    const size_t have=resident_size(x),want=resident_size(zero);
+    if(have>=want)return false;
+    if(x.back().type!=0x15 && (x.size()<2 || x[x.size()-2].type!=0x15))
+        throw std::runtime_error("X4 player archive does not end with its messages");
+    auto& messages=x.back().type==0x15?x.back().data:x[x.size()-2].data;
+    messages.resize(((messages.size()+3)&~size_t(3))+want-have);
+    return true;
+}
 inline std::vector<uint8_t>& member(std::vector<Member>& members,uint32_t type) {
     for(auto& m:members)if(m.type==type)return m.data;
     throw std::runtime_error("Missing X4 language asset member");
@@ -142,6 +161,8 @@ inline CompactBank compact_messages(const std::vector<uint8_t>& data) {
     }
     bank.extension_at=std::min((last+1)&~size_t(1),data.size());
     bank.extension.assign(data.begin()+bank.extension_at,data.end());
+    // Only zeros is room kept free by reserve_zero_bank, not patch code.
+    if(std::all_of(bank.extension.begin(),bank.extension.end(),[](uint8_t b){return !b;}))bank.extension.clear();
     return bank;
 }
 inline std::vector<uint8_t> compact_message_bank(const CompactBank& bank) {

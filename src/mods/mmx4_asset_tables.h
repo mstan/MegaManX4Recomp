@@ -16,6 +16,9 @@ bool source_member_matches(unsigned file, unsigned member, const std::vector<uin
 void patch(uint32_t address, uint32_t original, uint32_t value);
 void guest_blob(uint32_t address, std::vector<uint8_t> bytes);
 void mount_file(unsigned index, const std::vector<uint8_t>& bytes);
+// Keep Zero Buster's fixed code address free in X's archives (co-op, X first).
+// Applies to every later mount, whichever mod makes it.
+void reserve_zero_bank(unsigned x, unsigned zero, unsigned ultimate_x);
 void publish();
 void entry(CPUState*, uint32_t);
 void restored();
