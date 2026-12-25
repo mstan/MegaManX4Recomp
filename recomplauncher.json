@@ -17,25 +17,14 @@
   ],
   "start": {
     "program": ["MegaManX4Recomp.exe", "MegaManX4Recomp-linux-x86_64.AppImage"],
-    "args": ["--disc", "{input:game}"],
+    "args": ["--no-launcher", "--disc", "{input:game}"],
     "env": {
       "MMX4_RECOMP_DATA_DIR": "{data}",
       "PSX_RESIDENT_CACHE": "{data}/cache/resident",
       "XDG_CACHE_HOME": "{data}/cache"
-    }
+    },
+    "opens": "game"
   },
-  "settings": [
-    {
-      "id": "own_launcher",
-      "label": "Game's Launcher Window",
-      "help": "Mods, co-op, controls and netplay are set up there. Skip it to start the game with your last choices.",
-      "in": "args",
-      "choices": [
-        { "label": "Show", "args": [] },
-        { "label": "Skip", "args": ["--no-launcher"] }
-      ]
-    }
-  ],
   "saves": ["{install}/saves", "{data}/saves"],
   "folders": {
     "logs": [{ "path": "{data}/diagnostics" }],
