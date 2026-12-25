@@ -1,4 +1,4 @@
-format_version = 7
+format_version = 15
 id = "mmx4.coop-stage-select"
 version = "0.1.0"
 name = "Co-op Stage Select Cast (Experimental)"
@@ -9,7 +9,12 @@ save_compatibility = "shared"
 
 [[target]]
 game_id = "SLUS-00561"
-disc_sha256 = "3ceab06ac99add4035f912188bcbf5b16c02056f46a33d38ff0c8dbce6cb613b"
+[target.disc_files]
+"SLUS_005.61" = "dae43d44a9f3176208830ddbba0607bb627ebcd7faf9b36fc03dd0ffda34d2e8"
+"ARC/COL0D_0X.ARC" = "1f68a6287960864272b6593edecbd6c8854a26a5052016a3191107d48a4e9350"
+"ARC/COL0D_0Z.ARC" = "958a2831b8c51b517586a6dee701158c18b523c0bb3063aefc0bdaed0626d5fb"
+"ARC/ST0D_0X.ARC" = "4d4624c3deb6765b56e8872af0efeee32d6863ab2bf200b90abb996fc9506aca"
+"ARC/ST0D_0Z.ARC" = "7c398de8934dab8af29c2b89bcc76df99bed71b56f0857b597ea59433f1030e4"
 
 [[feature]]
 id = "cast"

@@ -190,7 +190,7 @@ int main(int argc,char **argv) {
     CHECK(std::filesystem::exists(file.parent_path()/"mode-changes.csv"));
     {std::ifstream location(std::filesystem::path(save_root)/"diagnostics-location.txt");
      std::string text((std::istreambuf_iterator<char>(location)),{});
-     CHECK(text.find(std::filesystem::absolute(file.parent_path()).make_preferred().u8string())!=std::string::npos);}
+     CHECK(text.find(psx_path::utf8(std::filesystem::absolute(file.parent_path()).make_preferred()))!=std::string::npos);}
     memory=*initial;env(file.string().c_str());activate();pads={0xFFFF,0xFFFF};
     CHECK(sources[0] && sources[1]);
     CHECK(inputs(&cpu,0x80012328u) && replaying && !replay_failed);

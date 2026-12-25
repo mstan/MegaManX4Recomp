@@ -6,8 +6,6 @@
 #include <cstdio>
 
 namespace {
-constexpr const char* Package="mmx4.community-patches";
-constexpr const char* Features[]={"zero-buster","transparent-hud","hybrid-buster","plasma-boss-filter"};
 constexpr const char* Plugins[]={"mmx4.community.zero-buster","mmx4.community.transparent-hud",
     "mmx4.community.hybrid-buster","mmx4.community.plasma-boss-filter"};
 constexpr const char* Paths[]={"ARC/PL00_U.ARC","ARC/PL01_U.ARC","ARC/PL02_U.ARC"};
@@ -17,7 +15,7 @@ void activate(const char* resource) {
     if (prepared) return;
     try {
         unsigned flags=0;
-        for (unsigned i=0;i<4;++i) if (psx_mod_feature_active(Package,Features[i])) flags|=1u<<i;
+        for (unsigned i=0;i<4;++i) if (psx_mod_feature_active(Mmx4Community::Package,Mmx4Community::Features[i])) flags|=1u<<i;
         const uint8_t* bytes=nullptr;uint64_t size=0;
         if (!flags || !psx_mod_current_resource_bytes(resource,&bytes,&size) || size>1024*1024)
             throw std::runtime_error("Built-in community asset recipe is unavailable");

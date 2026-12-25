@@ -1,4 +1,4 @@
-format_version = 9
+format_version = 15
 id = "mmx4.community-patches"
 version = "1.0.0"
 name = "X4 Community Patches"
@@ -9,7 +9,11 @@ save_compatibility = "isolated"
 
 [[target]]
 game_id = "SLUS-00561"
-disc_sha256 = "3ceab06ac99add4035f912188bcbf5b16c02056f46a33d38ff0c8dbce6cb613b"
+[target.disc_files]
+"SLUS_005.61" = "dae43d44a9f3176208830ddbba0607bb627ebcd7faf9b36fc03dd0ffda34d2e8"
+"ARC/PL00_U.ARC" = "92b2a3209ad6603cf519616dc580400434271f87e8e7129495430c04d0d1c35a"
+"ARC/PL01_U.ARC" = "35414320eff2bb0a196b88f70ccd69ecfe9adb25c4ed5c82f24a96efd3c35359"
+"ARC/PL02_U.ARC" = "fa8accf20e35634120fd4fc59bac1f31b0fdadaf639b06a783e92189e93c8042"
 
 [[feature]]
 id = "zero-buster"

@@ -11,6 +11,9 @@ using Bytes = std::vector<uint8_t>;
 using Archive = std::vector<Mmx4Language::Member>;
 using Archives = std::array<Archive, 3>;
 enum : unsigned { ZeroBuster=1, TransparentHud=2, HybridBuster=4, PlasmaFilter=8 };
+constexpr const char* Package="mmx4.community-patches";
+// In flag order. Every one of them installs the compact message reader.
+constexpr const char* Features[]={"zero-buster","transparent-hud","hybrid-buster","plasma-boss-filter"};
 
 // The payload holds copy recipes and authored additions, not extracted ARCs
 // or a second retail image. Every source member and finished result is guarded.

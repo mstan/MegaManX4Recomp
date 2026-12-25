@@ -19,12 +19,15 @@ for streaming FMV/audio (X4 streams STR/*.STR MDEC movies + XA/*.XA BGM/voice).
 Verified 2026-07-05: locally computed MD5 + SHA-1 + .bin size + serial. Source archive
 `Mega Man X4.7z` (kept bin/cue; never converted to ISO).
 
-The runtime requires this original disc SHA-256 before boot, independently of
-all mod selections. A matching serial or unchanged boot executable is not enough:
-modified movies, audio, text, assets or padding also reject the image. All
-changes must be installed as mods over the original disc; modified disc images
-are never supported. CUE and BIN selections verify the same data-track bytes;
-a lossless CHD is checked through its decoded raw sectors.
+The runtime requires the original game data before boot, independently of all
+mod selections: `SLUS_005.61` and every `ARC/*.ARC` file must match the SHA-256
+values in `game.toml` (`[game.required_disc_files]`). A changed program, text or
+picture file rejects the image and is named. Movies (`STR`), voices and music
+(`XA`), padding and sector error-correction bytes may differ, so another dump of
+the same game works. The program holds the sector of every file, so its hash also
+fixes the layout. Changes to the game itself must be installed as mods. Mods name
+the files they use in the same way; No Music also checks the exact music sectors
+it replaces. Netplay still needs the same image on both sides.
 
 Boot EXE: `SLUS_005.61` — PS-EXE header (little-endian):
 - entry (pc0):   `0x800DAE8C`

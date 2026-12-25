@@ -1,5 +1,19 @@
 # Mega Man X4 Recompiled release notes
 
+## v1.0.38-alpha.2 - Widescreen fixes and more disc copies
+
+- The screen shake after big hits matches the original game again, and no longer jumps to the side in Widescreen.
+- Gunner Sigma can no longer be hit before his health bar is filled.
+- The lava in Magma Dragoon's stage moves across the whole Widescreen picture.
+- The game and its mods accept any copy of the USA version whose program and game data are original. Copies with other voices or movies start too.
+- The Spanish and Portuguese translations work together with the community patches. The new Hybrid Buster lines still need a check by a native speaker.
+- If a mod cannot be used, a message says why instead of the game closing.
+
+Memory cards are kept. Save states from older versions do not load. Netplay
+players need the same release.
+
+This is an alpha prerelease. v1.0.33 remains the stable release.
+
 ## v1.0.38-alpha.1 - Co-op stability qualification
 
 - Pin the shared engine rollback of the native BIOS executive while preserving other HLE providers.

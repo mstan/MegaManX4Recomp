@@ -625,6 +625,18 @@
       "original": "{glyph:38}",
       "translation": "",
       "source_sha256": "3ee61c13c00be8ed627baf784445afe23bbe813fe1a23ffc47863f1d2f4d2fbb"
+    },
+    {
+      "id": "dialogue.x.028.hybrid-buster",
+      "original": "DR. LIGHT\nThis hybrid buster\nallows you to stock\fDR. LIGHT\nup to four shots at\na time with the\fDR. LIGHT\nSquare button.\nWith the Triangle\fDR. LIGHT\nbutton, you can fire\na powerful Plasma\fDR. LIGHT\nShot which is\neffective against\fDR. LIGHT\nstronger enemies. If\nthe shot makes\fDR. LIGHT\ncontact, plasma is\ngenerated, causing\fDR. LIGHT\nadditional damage to\nthe enemy. This arm\fDR. LIGHT\npart combines both\nabilities into one.\fDR. LIGHT\nEnter this capsule\nto equip it.",
+      "translation": "DR. LIGHT\nEste buster híbrido almacena hasta...\fDR. LIGHT\n...cuatro disparos a la vez con Cuadrado.\fDR. LIGHT\nCon Triángulo lanzas un potente...\fDR. LIGHT\n...Plasma Shot, eficaz...\fDR. LIGHT\n...contra enemigos resistentes.\fDR. LIGHT\nSi el disparo acierta...\fDR. LIGHT\n...genera plasma que causa...\fDR. LIGHT\n...daño adicional al enemigo.\fDR. LIGHT\nEsta pieza de brazos une ambas funciones.\fDR. LIGHT\nEntra en la cápsula para equiparla.",
+      "source_sha256": "94af8c09c897f50586d6726a91441bff276a385433d69479447fb05c034843f0"
+    },
+    {
+      "id": "dialogue.x.029.hybrid-buster",
+      "original": "DR. LIGHT\nThis hybrid buster\nallows you to stock\fDR. LIGHT\nup to four shots at\na time with the\fDR. LIGHT\nSquare button.\nWith the Triangle\fDR. LIGHT\nbutton, you can fire\na powerful Plasma\fDR. LIGHT\nShot which is\neffective against\fDR. LIGHT\nstronger enemies. If\nthe shot makes\fDR. LIGHT\ncontact, plasma is\ngenerated, causing\fDR. LIGHT\nadditional damage to\nthe enemy. This arm\fDR. LIGHT\npart combines both\nabilities into one.\fDR. LIGHT\nEnter this capsule\nto equip it.",
+      "translation": "DR. LIGHT\nEste buster híbrido almacena hasta...\fDR. LIGHT\n...cuatro disparos a la vez con Cuadrado.\fDR. LIGHT\nCon Triángulo lanzas un potente...\fDR. LIGHT\n...Plasma Shot, eficaz...\fDR. LIGHT\n...contra enemigos resistentes.\fDR. LIGHT\nSi el disparo acierta...\fDR. LIGHT\n...genera plasma que causa...\fDR. LIGHT\n...daño adicional al enemigo.\fDR. LIGHT\nEsta pieza de brazos une ambas funciones.\fDR. LIGHT\nEntra en la cápsula para equiparla.",
+      "source_sha256": "94af8c09c897f50586d6726a91441bff276a385433d69479447fb05c034843f0"
     }
   ],
   "description": "Spanish dialogue draft. Original English and stable campaign/message IDs remain visible. Native game font, including composed Spanish glyphs."

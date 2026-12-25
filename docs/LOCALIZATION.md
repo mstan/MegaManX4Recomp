@@ -32,6 +32,23 @@ with the built-in community gameplay patches. They share one guarded asset
 table update: community graphics are preserved while the voice banks come
 from the selected Japanese disc. Restart after changing these choices.
 
+Text Translation works with any mix of the four patches. Each patch replaces the
+game's message reader with one for a compact bank: a table of 258 text codes and
+one or two bytes per character. When a patch is on, the translation reads and
+writes that form, with its own code table. Zero Buster keeps native code behind
+Zero's messages at a fixed address; it stays there, and messages that do not fit
+in front of it are placed after it. A translation that needs more than 258
+different codes, or a bank above 40 KiB, stops with a clear error at start.
+
+Hybrid Buster also gives both arm capsules a new text. Its translation is in the
+`dialogue.x.028.hybrid-buster` and `dialogue.x.029.hybrid-buster` entries and is
+used only with that patch. A catalog without them shows the patch's English text
+there and says so in the log.
+
+`mmx4_translation_community_test` checks both languages with all 16 patch
+selections and every message, without a disc. With the original disc present,
+`mmx4_translation_community_disc_test` checks the complete player archives.
+
 ## Editing a translation
 
 Copy `mods/preloaded/packages/mmx4.localization/1.0.0/catalog/es.json` or

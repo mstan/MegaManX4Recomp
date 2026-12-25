@@ -1,3 +1,4 @@
+#include "mmx4_disc_identity.h"
 #include "mod_packages.h"
 #include "mod_plugins.h"
 #include "cpu_state.h"
@@ -269,13 +270,13 @@ int main(int argc, char** argv) {
     if (manager.packages().size() != 16)
         return fail("expected sixteen package families");
 
-    const auto default_plan = manager.resolve(kGameId, "", kDiscSha256);
+    const auto default_plan = manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     const char* community_features[]={"zero-buster","transparent-hud","hybrid-buster","plasma-boss-filter"};
     for (unsigned mask=1;mask<16;++mask) {
         for (unsigned bit=0;bit<4;++bit)
             if (!manager.set_feature_enabled("mmx4.community-patches",community_features[bit],(mask&(1u<<bit))!=0,&error))
                 return fail(error);
-        const auto plan=manager.resolve(kGameId,"",kDiscSha256);
+        const auto plan=manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
         if (!plan.ok || plan.writes.empty() || plan.fingerprint==default_plan.fingerprint)
             return fail("community patch combination did not resolve: "+std::to_string(mask));
     }
@@ -290,7 +291,7 @@ int main(int argc, char** argv) {
     if (!rush_saved.scan(&error) || !rush_saved.load_state(&error) ||
         !rush_saved.feature_enabled("mmx4.qol.boss-rush-skip", "skip"))
         return fail("saved boss-rush skip choice did not survive reload");
-    const auto rush_plan = rush_saved.resolve(kGameId, "", kDiscSha256);
+    const auto rush_plan = rush_saved.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     unsigned rush_plugins = 0;
     for (const auto& plugin : rush_plan.plugins) rush_plugins += plugin.id == "mmx4.boss-rush-skip";
     if (!rush_plan.ok || rush_plugins != 1 || !rush_plan.writes.empty() ||
@@ -308,7 +309,7 @@ int main(int argc, char** argv) {
     if(!escape_saved.scan(&error) || !escape_saved.load_state(&error) ||
        !escape_saved.feature_enabled("mmx4.qol.stage-escape","escape"))
         return fail("saved stage-escape choice did not survive reload");
-    const auto escape_plan=escape_saved.resolve(kGameId,"",kDiscSha256);
+    const auto escape_plan=escape_saved.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     unsigned escape_plugins=0;
     for(const auto& plugin:escape_plan.plugins)escape_plugins+=plugin.id=="mmx4.stage-escape";
     if(!escape_plan.ok || escape_plugins!=1 || !escape_plan.writes.empty() ||
@@ -321,12 +322,12 @@ int main(int argc, char** argv) {
     if(manager.feature_option_value("mmx4.coop","coop","stage_escape")!="false")
         return fail("netplay stage escape must default off");
     if(!manager.set_feature_enabled("mmx4.coop","coop",true,&error))return fail(error);
-    const auto online_escape_off=manager.resolve(kGameId,"",kDiscSha256);
+    const auto online_escape_off=manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     if (!manager.set_feature_option("mmx4.coop", "coop", "boss_rush_skip", "true", &error) ||
         !manager.save_state(&error) || !rush_saved.load_state(&error) ||
         rush_saved.feature_option_value("mmx4.coop", "coop", "boss_rush_skip") != "true")
         return fail("saved online boss-rush choice did not survive reload");
-    const auto online_rush_on = rush_saved.resolve(kGameId, "", kDiscSha256);
+    const auto online_rush_on = rush_saved.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     if (!online_rush_on.ok || online_rush_on.fingerprint == online_escape_off.fingerprint)
         return fail("online boss-rush choice did not change settings identity");
     if (!manager.set_feature_option("mmx4.coop", "coop", "boss_rush_skip", "false", &error) ||
@@ -337,7 +338,7 @@ int main(int argc, char** argv) {
        !manager.save_state(&error) || !escape_saved.load_state(&error) ||
        escape_saved.feature_option_value("mmx4.coop","coop","stage_escape")!="true")
         return fail("saved netplay Escape choice did not survive reload");
-    const auto online_escape_on=escape_saved.resolve(kGameId,"",kDiscSha256);
+    const auto online_escape_on=escape_saved.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     if(!online_escape_on.ok || online_escape_on.fingerprint==online_escape_off.fingerprint)
         return fail("netplay Escape choice did not change the settings plan identity");
     if(!manager.set_feature_option("mmx4.coop","coop","stage_escape","false",&error) ||
@@ -349,7 +350,7 @@ int main(int argc, char** argv) {
        manager.feature_option_value("mmx4.coop","coop","stage_select_cast")!="false")
         return fail("stage-select cast must default off locally and online");
     if(!manager.set_feature_enabled("mmx4.coop-stage-select","cast",true,&error))return fail(error);
-    const auto cast=manager.resolve(kGameId,"",kDiscSha256);
+    const auto cast=manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     bool cast_plugin=false,cast_coop=false;
     for(const auto& plugin:cast.plugins) {
         cast_plugin|=plugin.id=="mmx4.coop-stage-select";
@@ -361,7 +362,7 @@ int main(int argc, char** argv) {
     if(manager.feature_enabled("mmx4.complete-story","complete-story"))
         return fail("complete story must default off");
     if(!manager.set_feature_enabled("mmx4.complete-story","complete-story",true,&error))return fail(error);
-    const auto complete=manager.resolve(kGameId,"",kDiscSha256);
+    const auto complete=manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     bool story_plugin=false;
     for(const auto& plugin:complete.plugins)story_plugin|=plugin.id=="mmx4.complete-story";
     if(!complete.ok || !story_plugin || complete.fingerprint==default_plan.fingerprint)
@@ -376,7 +377,7 @@ int main(int argc, char** argv) {
         return fail("no-music must default off");
     if (!manager.set_feature_enabled("mmx4.nomusic", "no-music", true, &error))
         return fail(error);
-    const auto no_music = manager.resolve(kGameId, "", kDiscSha256);
+    const auto no_music = manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     if (!no_music.ok || no_music.overlays.size() != 5 ||
         !no_music.writes.empty() ||
         no_music.plugins.size() != default_plan.plugins.size() ||
@@ -387,7 +388,7 @@ int main(int argc, char** argv) {
             return fail("no-music must preserve the default plugins");
     if (!manager.set_feature_enabled("mmx4.nomusic", "no-music", false, &error))
         return fail(error);
-    const auto music_restored = manager.resolve(kGameId, "", kDiscSha256);
+    const auto music_restored = manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     if (!music_restored.ok || !music_restored.overlays.empty() ||
         music_restored.fingerprint != default_plan.fingerprint)
         return fail("disabling no-music must restore the default plan");
@@ -415,7 +416,7 @@ int main(int argc, char** argv) {
        !restored.feature_enabled("mmx4.diagnostics","osd") ||
        restored.feature_option_value("mmx4.coop","coop","diagnostic_recording")!="false")
         return fail("saved recording/display/netplay choices did not survive reload");
-    const auto display_plan=restored.resolve(kGameId,"",kDiscSha256);
+    const auto display_plan=restored.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     bool recording_plugin=false,display_plugin=false;
     for(const auto& plugin:display_plan.plugins) {
         recording_plugin|=plugin.id=="mmx4.diagnostics" || plugin.id=="psx.playable-replays";
@@ -425,7 +426,7 @@ int main(int argc, char** argv) {
         return fail("display-only choice must not activate recording");
     if(!manager.set_feature_enabled("mmx4.diagnostics","inputs",true,&error) ||
        !manager.set_feature_enabled("mmx4.diagnostics","osd",true,&error))return fail(error);
-    const auto both_plan=manager.resolve(kGameId,"",kDiscSha256);
+    const auto both_plan=manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     unsigned recorders=0,displays=0,playable_recorders=0;
     for(const auto& plugin:both_plan.plugins) {
         recorders+=plugin.id=="mmx4.diagnostics";
@@ -449,17 +450,17 @@ int main(int argc, char** argv) {
        manager.feature_option_value("mmx4.japanese-fmvs","japanese-fmvs","subtitles")!="none")
         return fail("Japanese FMVs must default off with no subtitles selected");
     if(!manager.set_feature_enabled("mmx4.localization","translation",true,&error))return fail(error);
-    const auto spanish=manager.resolve(kGameId,"",kDiscSha256);
+    const auto spanish=manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     if(!spanish.ok || spanish.resources.size()!=2 || !spanish.resources[0].bytes || !spanish.resources[1].bytes)
         return fail("both bundled catalogs must resolve verified bytes without a Japanese disc");
     if(manager.feature_option_value("mmx4.localization","translation","language")!="es" ||
        !manager.set_feature_option("mmx4.localization","translation","language","pt-br",&error))return fail(error);
-    const auto portuguese=manager.resolve(kGameId,"",kDiscSha256);
+    const auto portuguese=manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     if(!portuguese.ok || portuguese.fingerprint==spanish.fingerprint)
         return fail("language selection must participate in the session identity");
     if(!manager.set_feature_enabled("mmx4.localization","translation",false,&error) ||
        !manager.set_feature_enabled("mmx4.localization","japanese-media",true,&error))return fail(error);
-    if(manager.resolve(kGameId,"",kDiscSha256).ok)return fail("Japanese media requires an owner-provided donor");
+    if(manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files()).ok)return fail("Japanese media requires an owner-provided donor");
     if(!manager.set_feature_enabled("mmx4.localization","japanese-media",false,&error))return fail(error);
     if(manager.feature_enabled("mmx4.cheat.ultimate-armor","ultimate-armor") ||
        manager.feature_enabled("mmx4.cheat.black-zero","black-zero") ||
@@ -484,18 +485,21 @@ int main(int argc, char** argv) {
         {"mmx4.cheat.ultimate-armor","ultimate-armor"},{"mmx4.cheat.black-zero","black-zero"}}) {
         if(!manager.set_feature_enabled(feature.first,feature.second,true,&error))return fail(error);
     }
-    const auto both_cheats=manager.resolve(kGameId,"",kDiscSha256);
+    const auto both_cheats=manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     if(!both_cheats.ok || !both_cheats.writes.empty() || both_cheats.plugins.size()!=5)
         return fail("both independent character cheat plugins must resolve together");
     if(!manager.set_feature_enabled("mmx4.palette.nightmare-zero","nightmare-zero",true,&error))return fail(error);
-    const auto nightmare=manager.resolve(kGameId,"",kDiscSha256);
+    const auto nightmare=manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     if(!nightmare.ok || !nightmare.writes.empty() || nightmare.plugins.size()!=both_cheats.plugins.size()+1 ||
        nightmare.fingerprint==both_cheats.fingerprint)
         return fail("Nightmare palette must compose independently with both native character codes and affect plan identity");
-    if(manager.resolve(kGameId,"",std::string(64,'0')).ok || manager.resolve("SLPS-00902","",kDiscSha256).ok)
-        return fail("Nightmare palette must reject an incorrect disc or regional target");
+    auto changed_program=mmx4::original_files();
+    changed_program[mmx4::kProgram].sha256=std::string(64,'0');
+    if(manager.resolve(kGameId,"",kDiscSha256,false,changed_program).ok ||
+       manager.resolve("SLPS-00902","",kDiscSha256,false,mmx4::original_files()).ok)
+        return fail("Nightmare palette must reject a changed program or regional target");
     if(!manager.set_feature_enabled("mmx4.palette.nightmare-zero","nightmare-zero",false,&error))return fail(error);
-    if(manager.resolve(kGameId,"",kDiscSha256).fingerprint!=both_cheats.fingerprint)
+    if(manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files()).fingerprint!=both_cheats.fingerprint)
         return fail("disabling Nightmare palette must restore the unchanged character-code plan");
     for(const auto& feature:std::vector<std::pair<const char*,const char*>>{
         {"mmx4.cheat.ultimate-armor","ultimate-armor"},{"mmx4.cheat.black-zero","black-zero"}}) {
@@ -512,7 +516,7 @@ int main(int argc, char** argv) {
             "multiplier", "256", &error)) {
         return fail("damage multiplier accepted a value above 255");
     }
-    const auto damage_plan = manager.resolve(kGameId, "", kDiscSha256);
+    const auto damage_plan = manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     if (!damage_plan.ok || !damage_plan.writes.empty() ||
         damage_plan.plugins.size() != 3 ||
         manager.feature_option_value(
@@ -534,7 +538,7 @@ int main(int argc, char** argv) {
             "mmx4.enhancement.widescreen", "widescreen", true, &error)) {
         return fail(error);
     }
-    const auto widescreen_plan = manager.resolve(kGameId, "", kDiscSha256);
+    const auto widescreen_plan = manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     if (!widescreen_plan.ok || !widescreen_plan.writes.empty() ||
         widescreen_plan.plugins.size() != 2) {
         return fail("widescreen plugin resolution was incorrect");
@@ -552,14 +556,14 @@ int main(int argc, char** argv) {
        !manager.set_feature_enabled("mmx4.coop","coop",true,&error))return fail(error);
     for(const char* layout:{"unified","split"}) {
         if(!manager.set_feature_option("mmx4.coop","coop","local_cameras",layout,&error))return fail(error);
-        const auto plan=manager.resolve(kGameId,"",kDiscSha256);
+        const auto plan=manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
         bool renderer=false;
         for(const auto& plugin:plan.plugins)renderer|=plugin.id=="mmx4.widescreen";
         if(!plan.ok || renderer!=(std::string(layout)=="split"))
             return fail("local split renderer dependency was not conditional");
     }
     if(!manager.set_feature_enabled("mmx4.coop","coop",false,&error))return fail(error);
-    const auto solo_plan=manager.resolve(kGameId,"",kDiscSha256);
+    const auto solo_plan=manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     for(const auto& plugin:solo_plan.plugins)
         if(plugin.id=="mmx4.widescreen")return fail("disabled co-op forced the renderer");
     if(!solo_plan.ok)return fail("disabled co-op plan failed");
@@ -567,7 +571,7 @@ int main(int argc, char** argv) {
     constexpr const char* movies="mmx4.japanese-fmvs";
     if(!manager.set_feature_enabled(movies,"japanese-fmvs",true,&error) ||
        !manager.set_feature_option(movies,"japanese-fmvs","subtitles","en",&error))return fail(error);
-    auto missing=manager.resolve(kGameId,"",kDiscSha256);
+    auto missing=manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
     bool named_missing=false;
     for(const auto& message:missing.errors)named_missing|=message.find("english-movies")!=std::string::npos;
     if(missing.ok || !named_missing)return fail("selected movie resource must reject launch by resource name");
@@ -579,9 +583,9 @@ int main(int argc, char** argv) {
         const char* resources[]={"english-movies","spanish-movies","japanese-disc"};
         for(unsigned i=0;i<3;++i) {
             if(!manager.set_feature_option(movies,"japanese-fmvs","subtitles",languages[i],&error))return fail(error);
-            if(i && manager.resolve(kGameId,"",kDiscSha256).ok)return fail("missing selected media must reject");
+            if(i && manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files()).ok)return fail("missing selected media must reject");
             if(!manager.set_feature_resource_path(movies,"japanese-fmvs",resources[i],argv[i+2],&error))return fail(error);
-            const auto plan=manager.resolve(kGameId,"",kDiscSha256);
+            const auto plan=manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files());
             if(!plan.ok || plan.resources.size()!=1 || !plan.resources[0].bytes ||
                plan.resources[0].id!=resources[i] || !plan.writes.empty() ||
                !plan.overlays.empty() || !plan.derived_discs.empty() || !plan.implicit_features.empty())
@@ -590,7 +594,7 @@ int main(int argc, char** argv) {
         }
         if(fingerprints[0]==fingerprints[1] || fingerprints[1]==fingerprints[2])return fail("subtitle selection must affect session identity");
         if(!manager.set_feature_enabled(movies,"japanese-fmvs",false,&error))return fail(error);
-        if(!manager.resolve(kGameId,"",kDiscSha256).ok)return fail("disabled movies must not require media");
+        if(!manager.resolve(kGameId, "", kDiscSha256, false, mmx4::original_files()).ok)return fail("disabled movies must not require media");
         std::cout<<"One Japanese FMVs selector, immutable selected resources and language identity: PASS\n";
     }
 

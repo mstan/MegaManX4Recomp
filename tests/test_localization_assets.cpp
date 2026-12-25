@@ -6,12 +6,15 @@
 #include "mmx4_fmv_pack.h"
 #include "mmx4_community_assets.h"
 #include "mmx4_resident_catalog.h"
+#include "native_text.h"
 #include <array>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <iterator>
 #include <map>
+#include <sstream>
 #include <string>
 #include <cstring>
 using namespace PSXRecompV4;
@@ -172,9 +175,227 @@ static void community_with_japanese(const char* us_path,const char* jp_path,cons
     prepare(15,7);std::cout<<"PASS: all community patches + Japanese Voices/title/FMV\n";
 }
 
+// ---- Dialogue translation together with the community patches ----
+static std::vector<uint8_t> load(const std::string& path) {
+    std::ifstream input(path,std::ios::binary);check(bool(input),"open "+path);
+    return {std::istreambuf_iterator<char>(input),{}};
+}
+static std::string hex_sha(const std::vector<uint8_t>& data) {
+    uint8_t digest[32];psx_sha256_compute(data.data(),data.size(),digest);
+    std::string text;for(auto b:digest) {text+="0123456789abcdef"[b>>4];text+="0123456789abcdef"[b&15];}return text;
+}
+static std::vector<uint8_t> bytes_of(const std::vector<uint16_t>& words) {
+    std::vector<uint8_t> data;for(auto w:words) {data.push_back(uint8_t(w));data.push_back(uint8_t(w>>8));}return data;
+}
+static const NativeGlyphMap& test_glyphs() {
+    static const NativeGlyphMap map=[] {
+        NativeGlyphMap m;
+        for(unsigned i=0;i<10;++i)m['0'+i]=uint16_t(0x40+i);
+        for(unsigned i=0;i<26;++i) {m['A'+i]=uint16_t(0x4a+i);m['a'+i]=uint16_t(0x64+i);}
+        const std::u32string marks=U"/\u2193\u2191\u2190\u2192+-,.!?\"\"'";
+        for(size_t i=0;i<marks.size();++i)m[marks[i]]=uint16_t(0x7e + i);
+        const std::u32string es=U"\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc\u00f1\u00c1\u00c9\u00cd\u00d3\u00da\u00dc\u00d1\u00bf\u00a1";
+        const std::u32string pt=U"\u00e0\u00e2\u00ea\u00f4\u00e3\u00f5\u00e7\u00c0\u00c2\u00ca\u00d4\u00c3\u00d5\u00c7";
+        for(size_t i=0;i<es.size();++i)m[es[i]]=uint16_t(0xe0 + i);
+        for(size_t i=0;i<pt.size();++i)m[pt[i]]=uint16_t(0xd0 + i);
+        m[' ']=0x1ff;return m;
+    }();
+    return map;
+}
+// The catalogs keep every original message readable next to its digest. That is
+// enough to rebuild the native records, so this check needs no disc: speaker
+// lines appear at once (no 1000 flag) and weapon texts name only page one.
+static std::vector<uint8_t> original_record(const NativeTextEntry& entry) {
+    if(entry.original=="{glyph:38}")return bytes_of({0x8038});
+    std::vector<uint32_t> text;std::string error;check(native_text_utf8(entry.original,text,error),error);
+    for(unsigned variant=0;variant<8;++variant) {
+        const uint16_t style=variant&1?0x800:0;
+        const bool every_page=!(variant&2),typed=(variant&4)!=0;
+        std::vector<uint16_t> words;bool speaker=true;
+        for(auto c:text) {
+            if(c=='\n') {words.back()|=0x5000;speaker=false;}
+            else if(c=='\f') {words.back()=uint16_t((words.back()&~0x1000)|0x2000);speaker=every_page;}
+            else words.push_back(uint16_t(test_glyphs().at(c)|style|(speaker && !typed?0:0x1000)));
+        }
+        words.back()=uint16_t((words.back()&~0x1000)|0xa000);
+        if(hex_sha(bytes_of(words))==entry.source_sha256)return bytes_of(words);
+    }
+    throw std::runtime_error("original message does not match its digest: "+entry.id);
+}
+// What the game reads: 80022570/8002329C stock, 800EA104..800EA164 with a patch.
+static std::vector<uint16_t> guest_message(const std::vector<uint8_t>& bank,unsigned id,bool compact) {
+    std::vector<uint16_t> words;size_t at=u16(bank.data()+id*2);
+    check(at%2==0,"even native message offset");
+    do {
+        check(at+1<bank.size()+(compact?1:0),"guest text read inside its bank");
+        if(!compact) {words.push_back(u16(bank.data()+at));at+=2;continue;}
+        size_t entry=bank[at];
+        if(entry==255)entry=size_t(bank.at(at+1))+255;
+        const size_t code=u16(bank.data())+entry*2-0x204;
+        check(code+2<=bank.size(),"guest dictionary read inside its bank");
+        words.push_back(u16(bank.data()+code));
+        at+=bank[at]==255?2:1;
+    } while(!(words.back()&0x8000));
+    return words;
+}
+static std::string readable(const std::vector<uint16_t>& words,bool translated) {
+    std::map<uint16_t,uint32_t> letters;for(const auto& g:test_glyphs())letters.emplace(g.second,g.first);
+    std::string text;unsigned column=0,row=0;
+    for(auto word:words) {
+        const auto found=letters.find(word&0x1ff);check(found!=letters.end(),"message uses a known glyph");
+        const uint32_t c=found->second;
+        if(c<0x80)text+=char(c);
+        else if(c<0x800) {text+=char(0xc0|(c>>6));text+=char(0x80|(c&63));}
+        else {text+=char(0xe0|(c>>12));text+=char(0x80|((c>>6)&63));text+=char(0x80|(c&63));}
+        if(translated)check(++column<=20 && row<3,"translated line fits the native box");
+        if(word&0x6000) {text+=' ';column=0;row=word&0x2000?0:row+1;}
+    }
+    return text;
+}
+static std::string one_line(const std::string& text) {
+    std::istringstream input(text);std::string word,result;
+    while(input>>word)result+=(result.empty()?"":" ")+word;
+    return result;
+}
+static std::string replaced(std::string text,const std::string& from,const std::string& to) {
+    for(size_t at=0;(at=text.find(from,at))!=std::string::npos;at+=to.size())text.replace(at,from.size(),to);
+    return text;
+}
+static bool fails_with(const std::string& reason,const std::function<void()>& run) {
+    try {run();}catch(const std::exception& error) {
+        if(std::string(error.what()).find(reason)!=std::string::npos)return true;
+        throw;
+    }
+    return false;
+}
+static void compact_bank_limits() {
+    CompactBank bank;bank.extension_at=640;bank.extension={1,2,3,4,5,6};
+    for(unsigned i=0;i<40;++i)bank.records.push_back(bytes_of({uint16_t(0x1040+i),0x1064,0x1065,uint16_t(0xa040+i)}));
+    bank.records.push_back(bank.records[3]);
+    auto data=compact_message_bank(bank);
+    check(std::equal(bank.extension.begin(),bank.extension.end(),data.begin()+640),"patch code keeps its offset");
+    check(u16(data.data()+3*2)==u16(data.data()+40*2),"equal messages share one copy");
+    bool behind=false;
+    for(unsigned i=0;i<41;++i) {
+        check(bytes_of(guest_message(data,i,true))==bank.records[i],"message around the patch code reads back");
+        behind=behind || u16(data.data()+i*2)>=646;
+    }
+    check(behind,"messages that do not fit before the patch code follow it");
+    CompactBank all;all.records.resize(1);
+    for(unsigned i=0;i<257;++i) {const auto one=bytes_of({uint16_t(0x1000+i)});all.records[0].insert(all.records[0].end(),one.begin(),one.end());}
+    all.records[0].push_back(0x38);all.records[0].push_back(0x80);
+    data=compact_message_bank(all);
+    check(bytes_of(guest_message(data,0,true))==all.records[0] && compact_messages(data).records==all.records,"all 258 dictionary entries usable");
+    all.records.push_back(bytes_of({0x9234}));
+    check(fails_with("Translation uses 259 different text codes",[&]{compact_message_bank(all);}),"a 259th text code is refused, not dropped");
+    CompactBank blocked;blocked.extension_at=520;blocked.extension={9};blocked.records={bytes_of({0x1040,0x1041,0x1042,0x8043})};
+    check(fails_with("First X4 message does not fit",[&]{compact_message_bank(blocked);}),"message 0 cannot move behind the patch code");
+    CompactBank large;large.records={bytes_of(std::vector<uint16_t>(0xa000,0x1040))};large.records[0].back()|=0x80;
+    check(fails_with("exceeds reserved capacity",[&]{compact_message_bank(large);}),"oversized bank refused");
+    auto cut=data;cut.resize(cut.size()-4);
+    check(fails_with("Unterminated compact",[&]{compact_messages(cut);}),"truncated compact bank refused");
+}
+static void translation_with_community(int argc,char** argv) {
+    compact_bank_limits();
+    const char* names[]={"ARC/PL00_U.ARC","ARC/PL01_U.ARC","ARC/PL02_U.ARC"};
+    const char* plugins[]={"mmx4.community.zero-buster","mmx4.community.transparent-hud",
+        "mmx4.community.hybrid-buster","mmx4.community.plasma-boss-filter"};
+    const bool disc=argc==6;
+    community_payload=load(argv[2]);
+    auto recipes=Mmx4Community::recipes(community_payload.data(),community_payload.size());
+    std::string error;
+    if(disc)check(original.Open(argv[5]),"open original US disc");
+    else recipes.erase(std::remove_if(recipes.begin(),recipes.end(),[](const auto& r){return r.type!=0x15;}),recipes.end());
+    std::map<std::string,std::vector<uint8_t>> stock;
+    for(unsigned l=0;l<2;++l) {
+        language=l?"pt-br":"es";const auto bundled=load(argv[3+l]);
+        NativeTextCatalog text;check(text.load({bundled.begin(),bundled.end()},language,error),error);
+        std::array<std::vector<std::vector<uint8_t>>,2> records;
+        for(unsigned c=0;c<2;++c)for(unsigned i=0;;++i) {
+            char id[40];std::snprintf(id,sizeof id,"dialogue.%s.%03u",c?"zero":"x",i);
+            const auto* entry=text.find(id);if(!entry)break;
+            records[c].push_back(original_record(*entry));
+        }
+        check(records[0].size()==55 && records[1].size()==49,"complete message inventory");
+        const auto* hybrid=text.find("dialogue.x.028.hybrid-buster");
+        check(hybrid && original_record(*hybrid).size()==870 && hybrid->source_sha256==text.find("dialogue.x.029.hybrid-buster")->source_sha256,
+            "both arm capsules have a Hybrid Buster translation");
+        Mmx4Community::Archives players;
+        replacements.clear();
+        if(disc)for(unsigned i=0;i<3;++i) {
+            players[i]=unpack(read_file(names[i]));
+            check(messages(players[i].at(15).data)==records[i==1],"catalog originals equal the disc's messages");
+        } else {
+            // Only the message bank is real; the other members are placeholders.
+            for(unsigned i=0;i<3;++i) {
+                for(unsigned n=0;n<15;++n)players[i].push_back({0x100u+n,{uint8_t(i),uint8_t(n),1,2}});
+                players[i].push_back({0x15,message_bank(records[i==1])});
+                stock[names[i]]=pack(players[i]);
+            }
+            std::vector<uint8_t> font(32768);
+            for(unsigned cell=0x40;cell<0x90;++cell)for(unsigned y=6;y<11;++y)for(unsigned x=5;x<10;++x)
+                font[((cell/16*16+y)*256+cell%16*16+x)/2]=0x11;
+            stock["ARC/LOAD_U.ARC"]=pack({{0x10001,font}});
+        }
+        auto prepare=[&](unsigned mask,const std::vector<uint8_t>& selected) {
+            for(const auto& cb:resetters())cb.second();
+            catalog=selected;community_mask=mask;options=0;replacements=stock;replacement_lbas.clear();
+            next_lba=251793;next_guest=0x8f100000;appended=0;
+            const auto patched=Mmx4Community::compose(players,recipes,mask);
+            if(disc) {for(unsigned bit=0;bit<4;++bit)if(mask&(1u<<bit))activation().at(plugins[bit])();}
+            else for(unsigned i=0;i<3;++i)replacements[names[i]]=pack(patched[i]);
+            activation().at("mmx4.translation")();
+            return patched;
+        };
+        for(unsigned mask=0;mask<16;++mask) {
+            const auto patched=prepare(mask,bundled);
+            std::array<size_t,3> sizes{};unsigned translated=0;
+            std::array<std::vector<uint8_t>,3> banks;
+            for(unsigned i=0;i<3;++i) {
+                const auto actual=unpack(read_file(names[i]));
+                check(actual.size()==patched[i].size(),"archive member count");
+                for(size_t n=0;n<actual.size();++n)if(n!=15)
+                    check(actual[n].type==patched[i][n].type && actual[n].data==patched[i][n].data,"patched graphics and code stay in place");
+                const auto& before=patched[i][15].data;const auto& bank=banks[i]=actual[15].data;
+                sizes[i]=bank.size();check(bank.size()%4==0 && bank.size()<=0xa000,"bank size and alignment");
+                for(unsigned id=0;id<records[i==1].size();++id) {
+                    char key[64];std::snprintf(key,sizeof key,"dialogue.%s.%03u",i==1?"zero":"x",id);
+                    std::string name=key;
+                    if(i!=1 && (mask&4) && (id==28 || id==29))name+=".hybrid-buster";
+                    const auto* entry=text.find(name);
+                    const auto words=guest_message(bank,id,mask!=0),source=guest_message(before,id,mask!=0);
+                    check(hex_sha(bytes_of(source))==entry->source_sha256,"patched original is the catalog's source: "+name);
+                    if(entry->translation.empty()) {check(words==source,"untranslated message unchanged");continue;}
+                    check(one_line(readable(words,true))==one_line(entry->translation),"game reads the translated text: "+name);
+                    check((words.front()&0x800)==(source.front()&0x800),"textbox position retained");++translated;
+                }
+                if(mask && !compact_messages(before).extension.empty()) {
+                    const auto old=compact_messages(before);
+                    check(std::equal(old.extension.begin(),old.extension.end(),bank.begin()+old.extension_at),"code behind the text keeps its address");
+                    if(i==1)check(old.extension_at==8092 && old.extension.size()==3016,"Zero Buster code at its linked address");
+                } else check(!(mask&1) || i!=1,"Zero Buster code present");
+            }
+            check(banks[0]==banks[2],"normal and Ultimate X share one bank");
+            check(translated==54+48+54,"every readable message translated");
+            std::cout<<"PASS: "<<language<<" + community mask "<<mask<<(disc?" (disc)":"")<<": 156 messages, banks";
+            for(unsigned i=0;i<3;++i)std::cout<<' '<<patched[i][15].data.size()<<"->"<<sizes[i];
+            std::cout<<'\n';
+        }
+        // An older edited catalog has no Hybrid Buster text: English stays.
+        const std::string json(bundled.begin(),bundled.end());
+        auto older=replaced(json,".hybrid-buster",".unused");
+        auto patched=prepare(4,{older.begin(),older.end()});
+        const auto bank=unpack(read_file(names[0])).at(15).data;
+        check(guest_message(bank,28,true)==guest_message(patched[0][15].data,28,true),"missing Hybrid Buster entry keeps the patch text");
+        auto stale=replaced(json,hybrid->source_sha256,std::string(64,'0'));
+        check(fails_with("Stale source for dialogue.x.028.hybrid-buster",[&]{prepare(4,{stale.begin(),stale.end()});}),"stale Hybrid Buster entry refused");
+    }
+}
+
 int main(int argc,char** argv) {
     try {
         if(argc==5 && !std::strcmp(argv[1],"--community")) {community_with_japanese(argv[2],argv[3],argv[4]);return 0;}
+        if((argc==5 || argc==6) && !std::strcmp(argv[1],"--translation-community")) {translation_with_community(argc,argv);return 0;}
         std::vector<uint8_t> movie_fixture(11*2336);
         std::memcpy(movie_fixture.data(),"X4FMV001",8);put32(movie_fixture,8,10);put32(movie_fixture,12,2336);
         for(unsigned i=0;i<10;++i) {
