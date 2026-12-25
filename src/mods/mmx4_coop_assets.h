@@ -11,6 +11,9 @@ int mmx4_coop_character_palette_offset(uint16_t clut);
 uint16_t mmx4_coop_palette_lighting(uint16_t color,const uint16_t amounts[3],unsigned subtract);
 /* Original SLUS-00561 ARC descriptor/sector format, loader 80013E68. */
 int mmx4_coop_arc_asset(const uint8_t *data, size_t size, unsigned member, Mmx4Asset *out);
+/* Same type and content. Message banks (0x15) may differ in the zeros after
+ * the text: reserve_zero_bank keeps room free there, per archive. */
+int mmx4_coop_same_asset(const Mmx4Asset *a,const Mmx4Asset *b);
 /* Original word LZ format at 80016FF4, also used by X6 at 80018BE0. */
 int mmx4_coop_decode_sprite(const uint8_t *src, size_t size, uint8_t *dst,
                             size_t capacity, size_t *written);

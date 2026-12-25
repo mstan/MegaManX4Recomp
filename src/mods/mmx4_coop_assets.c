@@ -114,3 +114,11 @@ int mmx4_coop_decode_sprite(const uint8_t *src,size_t size,uint8_t *dst,
     }
     return 0;
 }
+int mmx4_coop_same_asset(const Mmx4Asset *a,const Mmx4Asset *b) {
+    if(a->size>b->size) {const Mmx4Asset *longer=a;a=b;b=longer;}
+    if(a->type!=b->type || memcmp(a->data,b->data,a->size))return 0;
+    if(a->size==b->size)return 1;
+    if(a->type!=0x15u)return 0;
+    for(size_t i=a->size;i<b->size;++i)if(b->data[i])return 0;
+    return 1;
+}

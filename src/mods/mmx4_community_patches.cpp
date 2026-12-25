@@ -34,9 +34,13 @@ void activate(const char* resource) {
         // Finish and guard all three assets before publishing any extent.
         std::array<Mmx4Community::Bytes,3> files;
         for (unsigned i=0;i<3;++i) files[i]=Mmx4Language::pack(derived[i]);
+        std::array<unsigned,3> indexes{};
+        for (unsigned i=0;i<3;++i)
+            while (indexes[i]<138 && std::strcmp(MMX4Files[indexes[i]].path,Paths[i])) ++indexes[i];
+        if ((flags&Mmx4Community::ZeroBuster) && psx_mod_feature_active("mmx4.coop","coop"))
+            Mmx4AssetTables::reserve_zero_bank(indexes[0],indexes[1],indexes[2]);
         for (unsigned i=0;i<3;++i) {
-            unsigned index=0;
-            while (index<138 && std::strcmp(MMX4Files[index].path,Paths[i])) ++index;
+            const unsigned index=indexes[i];
             for(unsigned member=0;member<original[i].size();++member)
                 Mmx4AssetTables::remember_source_member(index,member,original[i][member].data);
             Mmx4AssetTables::mount_file(index,files[i]);

@@ -1,8 +1,10 @@
 #include "mmx4_asset_tables.h"
+#include "mmx4_language_assets.h"
 #include "mmx4_resident_catalog.h"
 #include "mod_plugins.h"
 #include "crash_trace.h"
 #include "psx_sha256.h"
+#include <algorithm>
 #include <array>
 #include <map>
 #include <cstdio>
@@ -17,6 +19,9 @@ std::vector<std::pair<uint32_t, std::vector<uint8_t>>> blobs;
 bool applied = false, entered = false;
 struct SourceIdentity { size_t size; std::array<uint8_t,32> sha; };
 std::map<std::pair<unsigned,unsigned>,SourceIdentity> sources;
+bool zero_bank_reserved = false;
+std::array<unsigned,3> players; // X, Zero, Ultimate Armor X
+std::map<unsigned,std::vector<uint8_t>> player_files;
 SourceIdentity identity(const std::vector<uint8_t>& bytes) {
     SourceIdentity result{bytes.size(),{}};
     psx_sha256_compute(bytes.data(),bytes.size(),result.sha.data());return result;
@@ -25,6 +30,7 @@ SourceIdentity identity(const std::vector<uint8_t>& bytes) {
 
 void reset() {
     patches.clear(); blobs.clear(); sources.clear(); applied = false; entered = false;
+    zero_bank_reserved = false; player_files.clear();
 }
 
 void remember_source_member(unsigned file,unsigned member,const std::vector<uint8_t>& bytes) {
@@ -56,7 +62,7 @@ void guest_blob(uint32_t address, std::vector<uint8_t> bytes) {
     applied = false;
 }
 
-void mount_file(unsigned index, const std::vector<uint8_t>& bytes) {
+static void mount_exact(unsigned index, const std::vector<uint8_t>& bytes) {
     if (index >= std::size(MMX4Files) || bytes.size() < 4 || bytes.size() > UINT32_MAX)
         throw std::runtime_error("Invalid X4 derived file contract");
     uint32_t lba = 0;
@@ -69,6 +75,31 @@ void mount_file(unsigned index, const std::vector<uint8_t>& bytes) {
     patch(table, original.lba, lba);
     patch(table + 4, original.size, uint32_t(bytes.size()));
     patch(table + 8, original.first, first);
+}
+
+void reserve_zero_bank(unsigned x, unsigned zero, unsigned ultimate_x) {
+    players = {x, zero, ultimate_x};
+    zero_bank_reserved = true;
+}
+
+void mount_file(unsigned index, const std::vector<uint8_t>& bytes) {
+    if (!zero_bank_reserved || std::find(players.begin(), players.end(), index) == players.end()) {
+        mount_exact(index, bytes);
+        return;
+    }
+    player_files[index] = bytes;
+    if (index == players[1]) mount_exact(index, bytes);
+    const auto zero = player_files.find(players[1]);
+    // Zero's length decides X's, so a new Zero archive lays out both X's again.
+    for (unsigned x : {players[0], players[2]}) {
+        const auto file = player_files.find(x);
+        if (file == player_files.end() || (index != x && index != players[1])) continue;
+        if (zero == player_files.end()) { mount_exact(x, file->second); continue; }
+        auto members = Mmx4Language::unpack(file->second);
+        const std::vector<uint8_t> header(file->second.begin(), file->second.begin() + 2048);
+        mount_exact(x, Mmx4Language::reserve_zero_bank(members, Mmx4Language::unpack(zero->second)) ?
+            Mmx4Language::pack(members, header) : file->second);
+    }
 }
 
 void publish() {
