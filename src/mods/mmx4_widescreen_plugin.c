@@ -218,6 +218,18 @@ static void mmx4_placement_spawned(CPUState *cpu,uint32_t address) {
     psx_mod_write_byte(p,psx_mod_read_byte(p)|(1u<<(index&7u)));
     psx_mod_counter_add("mmx4.renderer.placement-visited",1);
 }
+/* Enemy types whose handler (table 800F24A4) registers itself as the current
+ * boss in801721E0. Their setup owns the encounter: it locks the player with
+ * 80036AE4, commits the arena camera limits and starts the speech. Creating
+ * one before the player has walked to the original trigger loses that lock, so
+ * Gunner Sigma (74) could be hit while his health was still empty and died at
+ * once (#102). They start from the original scan only. */
+static int placement_is_boss(unsigned category,unsigned type) {
+    static const uint8_t types[]={0,8,18,33,43,54,56,57,60,61,64,65,66,68,69,70,73,74,75};
+    if(category)return 0;
+    for(unsigned i=0;i<sizeof types;++i)if(types[i]==type)return 1;
+    return 0;
+}
 static int mmx4_extra_placement(CPUState *cpu, uint32_t address) {
     (void)address;
     if(mmx4_coop_split_views())return 0;
@@ -226,10 +238,8 @@ static int mmx4_extra_placement(CPUState *cpu, uint32_t address) {
      * Categories0..2 are ordinary enemy/item allocators. Scripted categories
      * remain native. Intro type31 is an authored enemy, not a script trigger. */
     uint32_t record=cpu->gpr[18];unsigned category=psx_mod_read_byte(record);
-    if(supplemental_scan && !mmx4_coop_view_prefetch_allowed(
-       psx_mod_read_byte(MMX4_PLAY+12),psx_mod_read_byte(MMX4_PLAY+13),
-       category,psx_mod_read_byte(record-2u),psx_mod_read_half(LAYERS+0x26))) {
-        cpu->gpr[2]=0;psx_mod_counter_add("mmx4.renderer.jet-prefetch-waits",1);return 1;
+    if(supplemental_scan && placement_is_boss(category,psx_mod_read_byte(record-2u))) {
+        cpu->gpr[2]=0;psx_mod_counter_add("mmx4.renderer.boss-prefetch-waits",1);return 1;
     }
     if (placement_is_trackable(record-3u)) {
         unsigned index;

@@ -57,7 +57,26 @@ int psx_mod_set_adaptive_display_aspect(uint32_t n,uint32_t d){(void)n;(void)d;r
 int psx_mod_option_value(const char *p,const char *f,const char *o,char *v,uint32_t n){(void)p;(void)f;(void)o;(void)v;(void)n;return 0;}
 void psx_dispatch_call(CPUState *cpu,uint32_t p,uint32_t c){(void)cpu;(void)p;(void)c;}
 #include "../src/mods/mmx4_widescreen_plugin.c"
+/* Only the wide strips hold a boss back. The original scan still creates it,
+ * and ordinary enemies keep appearing across the whole wide view. */
+static void boss_placements(void){
+    static const uint8_t bosses[]={0,8,18,33,43,54,56,57,60,61,64,65,66,68,69,70,73,74,75};
+    const uint32_t record=0x80110000u;CPUState cpu={0};
+    split=0;placement_state=0;
+    for(unsigned category=0;category<3;++category)for(unsigned type=0;type<128;++type){
+        int boss=!category && memchr(bosses,(int)type,sizeof bosses)!=NULL;
+        psx_mod_write_byte(record+1,(uint8_t)type);psx_mod_write_byte(record+3,(uint8_t)category);
+        cpu.gpr[31]=0x8002916Cu;cpu.gpr[18]=record+3u;
+        supplemental_scan=1;cpu.gpr[2]=123;
+        CHECK(mmx4_extra_placement(&cpu,0x800293E8u)==boss);
+        CHECK(cpu.gpr[2]==(boss?0u:123u));
+        supplemental_scan=0;cpu.gpr[2]=123;
+        CHECK(!mmx4_extra_placement(&cpu,0x800293E8u) && cpu.gpr[2]==123);
+    }
+    split=1;
+}
 int main(void){
+    boss_placements();
     CHECK(!native_coop_menu());menu_personal=1;CHECK(native_coop_menu());
     menu_personal=0;menu_shared=1;CHECK(native_coop_menu());menu_shared=0;
     CHECK(!native_coop_menu()); /* World classification resumes immediately. */
