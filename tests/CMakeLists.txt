@@ -82,6 +82,11 @@ mmx4_test(mmx4_preloaded_mods_test test_preloaded_mods.cpp
         src/cue_sheet.cpp src/crc32.c src/psx_sha256.c
     LIBS recomp-image-core::core
     ARGS "${MMX4_ROOT}/mods/preloaded")
+mmx4_test(mmx4_disc_identity_test test_disc_identity.cpp
+    ENGINE src/mod_packages.cpp src/mod_media.cpp src/iso_reader.cpp src/disc_path.cpp
+        src/cue_sheet.cpp src/crc32.c src/psx_sha256.c
+    LIBS recomp-image-core::core
+    ARGS "${MMX4_ROOT}/mods/preloaded")
 include("${PSXRECOMP_ROOT}/cmake/psx_sha256_file.cmake")
 psxrecomp_sha256_file(mmx4_preloaded_mods_test)
 

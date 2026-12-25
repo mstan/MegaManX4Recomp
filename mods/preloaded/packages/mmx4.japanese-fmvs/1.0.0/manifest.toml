@@ -1,4 +1,4 @@
-format_version = 10
+format_version = 15
 id = "mmx4.japanese-fmvs"
 version = "1.0.0"
 name = "Japanese FMVs"
@@ -9,7 +9,8 @@ save_compatibility = "isolated"
 
 [[target]]
 game_id = "SLUS-00561"
-disc_sha256 = "3ceab06ac99add4035f912188bcbf5b16c02056f46a33d38ff0c8dbce6cb613b"
+[target.disc_files]
+"SLUS_005.61" = "dae43d44a9f3176208830ddbba0607bb627ebcd7faf9b36fc03dd0ffda34d2e8"
 
 [[feature]]
 id = "japanese-fmvs"

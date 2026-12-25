@@ -1,4 +1,4 @@
-format_version = 5
+format_version = 15
 id = "mmx4.complete-story"
 version = "1.0.0"
 name = "Complete Story"
@@ -9,7 +9,9 @@ save_compatibility = "shared"
 
 [[target]]
 game_id = "SLUS-00561"
-disc_sha256 = "3ceab06ac99add4035f912188bcbf5b16c02056f46a33d38ff0c8dbce6cb613b"
+[target.disc_files]
+"SLUS_005.61" = "dae43d44a9f3176208830ddbba0607bb627ebcd7faf9b36fc03dd0ffda34d2e8"
+"ARC/PL00_U.ARC" = "92b2a3209ad6603cf519616dc580400434271f87e8e7129495430c04d0d1c35a"
 
 [[feature]]
 id = "complete-story"
