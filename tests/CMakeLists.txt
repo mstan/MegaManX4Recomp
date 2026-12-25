@@ -111,6 +111,7 @@ mmx4_python_test(mmx4_playtest_save_test test_prepare_mmx4_playtest_save.py)
 mmx4_python_test(mmx4_coop_hook_registration_test test_mmx4_coop_hook_registration.py)
 mmx4_python_test(mmx4_coop_netplay_harness_test test_mmx4_coop_netplay_harness.py)
 mmx4_python_test(mmx4_coop_netplay_runtime_test test_mmx4_netplay_runtime.py)
+mmx4_python_test(mmx4_mod_hook_sites_test test_mod_hook_sites.py)
 
 set(MMX4_GENERATED "${MMX4_ROOT}/build/generated/game" CACHE PATH "Regenerated X4 game code")
 if(EXISTS "${MMX4_GENERATED}")
