@@ -13,6 +13,11 @@
 static uint32_t arena, object_begin, placement_state;
 #define PLACEMENT_COUNT 4096u
 #define PLACEMENT_STATE_BYTES (32u+PLACEMENT_COUNT/8u)
+/* Live tile stamps: a header word (entries in use), then {key, tile, live}. */
+static uint32_t stamp_state;
+#define STAMP_SLOTS 4096u
+#define STAMP_PROBES 64u
+#define STAMP_STATE_BYTES (8u+STAMP_SLOTS*8u)
 static int object_pending, object_screen, supplemental_scan;
 static uint32_t view_object_begin;
 static int view_object_pending,view_object_screen,view_supplemental_scan;
@@ -22,6 +27,7 @@ int mmx4_widescreen_snapshot_ready(void) {
 int mmx4_widescreen_snapshot(Mmx4SnapshotIO *snapshot) {
     mmx4_snapshot_fixed(snapshot,arena);
     mmx4_snapshot_fixed(snapshot,placement_state);
+    mmx4_snapshot_fixed(snapshot,stamp_state);
     MMX4_SNAPSHOT_U32(snapshot,object_begin);
     MMX4_SNAPSHOT_BOOL(snapshot,object_pending);
     MMX4_SNAPSHOT_BOOL(snapshot,object_screen);
@@ -41,7 +47,68 @@ void mmx4_widescreen_view_restore(void) {
     object_begin=view_object_begin;object_pending=view_object_pending;
     object_screen=view_object_screen;supplemental_scan=view_supplemental_scan;
 }
-static const PSXCapcomBackground background = {0x8013e2f0u,0x8013bd50u,3u,8u,0x7900u};
+static const PSXCapcomBackground background = {0x8013e2f0u,0x8013bd50u,3u,8u,0x7900u,0};
+
+/* Animated scenery (Magma Dragoon's lava bubbles, for one) is not in the
+ * authored map. The game has two routines that place a tile patch by world
+ * position: 800DABE4 changes the map and the ring, 800DA984 the ring only, and
+ * only inside the 320px view. The wide view draws the map, so everything
+ * placed by the second one stood still (#114). Remember those tiles for the
+ * whole layer and draw them over the map; a lasting map change replaces them.
+ * Kept in guest-side mod memory, so save states and rewind carry them. */
+static uint32_t stamp_slot(uint32_t key,int create) {
+    uint32_t hash=(key*2654435761u)>>20;
+    for(unsigned i=0;i<STAMP_PROBES;++i) {
+        uint32_t slot=stamp_state+8u+((hash+i)&(STAMP_SLOTS-1u))*8u;
+        uint32_t used=psx_mod_read_word(slot);
+        if(used==key)return slot;
+        if(!used) {
+            if(!create)return 0;
+            psx_mod_write_word(slot,key);
+            psx_mod_write_word(stamp_state,psx_mod_read_word(stamp_state)+1u);
+            return slot;
+        }
+    }
+    if(create)psx_mod_counter_add("mmx4.renderer.stamp-dropped",1);
+    return 0;
+}
+static uint32_t stamp_key(unsigned layer,int column,int row) {
+    if(layer>2u || column<0 || row<0 || column>0x3fff || row>0x3fff)return 0;
+    return 0x80000000u|layer<<28|(uint32_t)row<<14|(uint32_t)column;
+}
+static uint16_t stamped_tile(unsigned layer,int x,int y,uint16_t authored) {
+    uint32_t key=stamp_key(layer,psx_capcom_floor_div(x,16),psx_capcom_floor_div(y,16));
+    uint32_t slot=key?stamp_slot(key,0):0;
+    return slot && psx_mod_read_half(slot+6u)?psx_mod_read_half(slot+4u):authored;
+}
+/* a0 patch index, a1/a2 world pixel. A patch is a list of 20-byte strips:
+ * layer, length*2+horizontal at +4, x/y offset at +6/+8, tiles at +C, and a
+ * nonzero byte at +10 when another strip follows. */
+static void mmx4_tile_patch(CPUState *cpu,uint32_t address) {
+    int lasting=address==0x800dabe4u;
+    if(!stamp_state || (lasting && !psx_mod_read_word(stamp_state)))return;
+    unsigned scene=((unsigned)psx_mod_read_byte(MMX4_PLAY+12u)*2u+psx_mod_read_byte(MMX4_PLAY+13u))*4u;
+    uint32_t list=psx_mod_read_word(0x80119388u+scene);
+    if(!psx_capcom_ram_range(list,4u))return;
+    uint32_t strip=psx_mod_read_word(list+(cpu->gpr[4]&0xffu)*4u);
+    for(unsigned n=0;n<64u && psx_capcom_ram_range(strip,20u);++n,strip+=20u) {
+        unsigned layer=psx_mod_read_byte(strip),shape=psx_mod_read_byte(strip+4u);
+        int x=(int16_t)(cpu->gpr[5]+psx_mod_read_half(strip+6u));
+        int y=(int16_t)(cpu->gpr[6]+psx_mod_read_half(strip+8u));
+        uint32_t tiles=psx_mod_read_word(strip+12u);
+        for(unsigned i=0;i<shape/2u && psx_capcom_ram_range(tiles+i*2u,2u);++i) {
+            uint32_t key=stamp_key(layer,x/16,y/16); /* Retail truncates toward zero. */
+            uint32_t slot=key?stamp_slot(key,!lasting):0;
+            if(slot) {
+                psx_mod_write_half(slot+4u,psx_mod_read_half(tiles+i*2u));
+                psx_mod_write_half(slot+6u,lasting?0u:1u);
+            }
+            if(shape&1u)x+=16;else y+=16;
+        }
+        if(!psx_mod_read_byte(strip+16u))break;
+    }
+    if(!lasting)psx_mod_counter_add("mmx4.renderer.tile-stamps",1);
+}
 
 /* Original layer function tables are800F3140/800F3164. Their horizontal
  * helpers80027EE8..80027FA4 and80028390..8002844C use arithmetic shifts.
@@ -149,7 +216,9 @@ static void mmx4_bg_end(CPUState *cpu, uint32_t address) {
     PSXCapcomTileMap map={psx_mod_read_word(0x1f800004u),psx_mod_read_word(0x1f800008u),
         psx_mod_read_word(0x1f80000cu),width,width?stride/width:0,stride,layer,
         psx_mod_read_byte(b+0x4du),psx_mod_read_byte(b+0x4eu)};
-    int packets=psx_capcom_background_render(&background,arena,psx_mod_read_word(0x1f800000u),
+    PSXCapcomBackground live=background;
+    if(stamp_state && psx_mod_read_word(stamp_state))live.tile_override=stamped_tile;
+    int packets=psx_capcom_background_render(&live,arena,psx_mod_read_word(0x1f800000u),
         &map,sx,sy,view,packet,background_tile_policy);
     if (packets>=0) psx_mod_counter_add("mmx4.renderer.tiles",(uint32_t)packets);
     else psx_mod_counter_add("mmx4.renderer.invalid-layer",1);
@@ -193,6 +262,8 @@ static void mmx4_placement_reset(CPUState *cpu,uint32_t address) {
     (void)cpu;(void)address;
     if(placement_state)for(unsigned i=0;i<PLACEMENT_STATE_BYTES;i+=4)
         psx_mod_write_word(placement_state+i,0);
+    if(stamp_state && psx_mod_read_word(stamp_state))for(unsigned i=0;i<STAMP_STATE_BYTES;i+=4)
+        psx_mod_write_word(stamp_state+i,0);
 }
 static int placement_index(uint32_t record,unsigned *index) {
     uint32_t base=psx_mod_read_word(placement_state);
@@ -205,7 +276,11 @@ static int placement_is_trackable(uint32_t record) {
      * door's native hitbox and health. Its artwork is already part of the
      * authored map, so widening only its rendering leaves shots passing
      * through until the old scan finally creates the collision actor. */
-    return category<3u || (category==4u && psx_mod_read_byte(record+1u)==4u);
+    if(category<3u)return 1;
+    unsigned type=psx_mod_read_byte(record+1u);
+    /* Category3 types23/29 only animate a tile patch while they are in view
+     * (800BAA30, 800BC144), so the wider view needs them earlier too. */
+    return category==4u?type==4u:category==3u && (type==23u || type==29u);
 }
 static void mmx4_placement_spawned(CPUState *cpu,uint32_t address) {
     (void)address;unsigned index;
@@ -384,6 +459,7 @@ static void mmx4_widescreen_activate(void) {
     gpu_ws_set_native_scene_predicate(native_coop_menu);
     arena=psx_capcom_background_activate(3u);if(!arena)return;
     placement_state=psx_mod_memory_alloc(PLACEMENT_STATE_BYTES,4);
+    stamp_state=psx_mod_memory_alloc(STAMP_STATE_BYTES,4);
     gpu_ws_bg2d_configure(LAYERS,0x801441c8u,0x80172224u,0x8013bd48u,32u,3u,0x54u,1000u);
     gpu_ws_bg2d_set_parent_links(0);
     gpu_ws_set_view_anchor(LAYERS+10u,LAYERS+0x1eu,LAYERS+0x1cu,LAYERS);
@@ -401,6 +477,8 @@ static void mmx4_widescreen_activate(void) {
     (void)psx_mod_register_function_entry_plugin("mmx4.widescreen",0x80028db4u,mmx4_placement_reset);
     (void)psx_mod_register_instruction_plugin("mmx4.widescreen",0x80029284u,0xa2620000u,mmx4_placement_spawned);
     (void)psx_mod_register_function_filter_plugin("mmx4.widescreen",0x800293e8u,mmx4_extra_placement);
+    (void)psx_mod_register_function_entry_plugin("mmx4.widescreen",0x800da984u,mmx4_tile_patch);
+    (void)psx_mod_register_function_entry_plugin("mmx4.widescreen",0x800dabe4u,mmx4_tile_patch);
     (void)psx_mod_register_function_entry_plugin("mmx4.widescreen",0x800b6c9cu,mmx4_searchlight_scan);
     (void)psx_mod_register_function_filter_plugin("mmx4.widescreen",0x800d4024u,mmx4_searchlight_visible);
     if(psx_mod_netplay_is_active()) {

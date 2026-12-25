@@ -45,7 +45,7 @@ void gpu_ws_bg2d_configure(uint32_t a,uint32_t b,uint32_t c,uint32_t d,uint32_t 
 void gpu_ws_tag_hud_prim(uint32_t p,int a){(void)p;(void)a;}
 void psx_mod_tag_world_primitive(uint32_t p,int w){(void)p;(void)w;}
 uint32_t psx_mod_alloc_gpu_dma_memory(uint32_t n,uint32_t a){(void)n;(void)a;return 0x01000000u;}
-uint32_t psx_mod_memory_alloc(uint32_t n,uint32_t a){(void)n;(void)a;return 0x801E0000u;}
+uint32_t psx_mod_memory_alloc(uint32_t n,uint32_t a){static uint32_t next=0x801E0000u;uint32_t p=next;(void)a;next+=(n+15u)&~15u;return p;}
 int psx_mod_register_activation_plugin(const char *id,PSXModActivationCallback fn){(void)id;(void)fn;return 1;}
 int psx_mod_register_function_entry_plugin(const char *id,uint32_t p,PSXModFunctionEntryCallback fn){(void)id;(void)p;(void)fn;return 1;}
 int psx_mod_register_function_filter_plugin(const char *id,uint32_t p,PSXModFunctionFilterCallback fn){(void)id;(void)p;(void)fn;return 1;}
@@ -75,7 +75,46 @@ static void boss_placements(void){
     }
     split=1;
 }
+/* Tiles the game stamps into its live ring only must reach the wide view,
+ * including outside the native 320px; a lasting map change replaces them. */
+static void tile_stamps(void){
+    const uint32_t list=0x80120000u,strip=0x80120100u,first=0x80120200u,second=0x80120220u;CPUState cpu={0};
+    split=0;stamp_state=0x80180000u;
+    psx_mod_write_byte(MMX4_PLAY+12u,4);psx_mod_write_byte(MMX4_PLAY+13u,1);
+    psx_mod_write_word(0x80119388u+(4u*2u+1u)*4u,list);psx_mod_write_word(list+3u*4u,strip);
+    psx_mod_write_byte(strip,1);psx_mod_write_byte(strip+4u,2u*2u+1u); /* Two across. */
+    psx_mod_write_half(strip+6u,16);psx_mod_write_half(strip+8u,0);
+    psx_mod_write_word(strip+12u,first);psx_mod_write_byte(strip+16u,1);
+    psx_mod_write_byte(strip+20u,1);psx_mod_write_byte(strip+24u,2u*2u); /* Two down. */
+    psx_mod_write_half(strip+26u,0);psx_mod_write_half(strip+28u,0xFFF0u);
+    psx_mod_write_word(strip+32u,second);psx_mod_write_byte(strip+36u,0);
+    psx_mod_write_half(first,0x8072);psx_mod_write_half(first+2,0);
+    psx_mod_write_half(second,0x111);psx_mod_write_half(second+2,0x222);
+    cpu.gpr[4]=3;cpu.gpr[5]=4000;cpu.gpr[6]=736;
+    CHECK(stamped_tile(1,4016,736,7)==7);
+    mmx4_tile_patch(&cpu,0x800DABE4u);CHECK(!psx_mod_read_word(stamp_state));
+    mmx4_tile_patch(&cpu,0x800DA984u);CHECK(psx_mod_read_word(stamp_state)==4u);
+    CHECK(stamped_tile(1,4016,736,7)==0x8072 && stamped_tile(1,4032,736,7)==0);
+    CHECK(stamped_tile(1,4000,720,7)==0x111 && stamped_tile(1,4000,736,7)==0x222);
+    CHECK(stamped_tile(1,4000,752,7)==7 && stamped_tile(0,4016,736,7)==7 && stamped_tile(1,-16,736,7)==7);
+    psx_mod_write_half(first,0x8022);mmx4_tile_patch(&cpu,0x800DA984u);
+    CHECK(stamped_tile(1,4016,736,7)==0x8022 && psx_mod_read_word(stamp_state)==4u);
+    mmx4_tile_patch(&cpu,0x800DABE4u);CHECK(stamped_tile(1,4016,736,7)==7 && stamped_tile(1,4000,720,7)==7);
+    mmx4_tile_patch(&cpu,0x800DA984u);CHECK(stamped_tile(1,4016,736,7)==0x8022);
+    placement_state=0x801A0000u;mmx4_placement_reset(&cpu,0);
+    CHECK(!psx_mod_read_word(stamp_state) && stamped_tile(1,4016,736,7)==7);
+    for(int i=0;i<200;++i){cpu.gpr[5]=(uint32_t)(i*48);mmx4_tile_patch(&cpu,0x800DA984u);}
+    for(int i=0;i<200;++i)CHECK(stamped_tile(1,i*48+16,736,7)==0x8022);
+    /* The two animation-only scenery types may start across the wide view. */
+    for(unsigned type=0;type<64;++type){
+        psx_mod_write_byte(0x80110001u,(uint8_t)type);psx_mod_write_byte(0x80110003u,3);
+        CHECK(placement_is_trackable(0x80110000u)==(type==23||type==29));
+    }
+    mmx4_placement_reset(&cpu,0);stamp_state=0;placement_state=0;split=1;
+    psx_mod_write_byte(MMX4_PLAY+12u,0);psx_mod_write_byte(MMX4_PLAY+13u,0);
+}
 int main(void){
+    tile_stamps();
     boss_placements();
     CHECK(!native_coop_menu());menu_personal=1;CHECK(native_coop_menu());
     menu_personal=0;menu_shared=1;CHECK(native_coop_menu());menu_shared=0;
