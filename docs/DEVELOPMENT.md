@@ -41,6 +41,14 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
+The title tests also run alone, without a disc or a game build:
+
+```sh
+cmake -S tests -B build/tests -G Ninja
+cmake --build build/tests
+ctest --test-dir build/tests --output-on-failure
+```
+
 Run from the project directory with an explicit disc path. Windows executables
 have an `.exe` suffix. Public Windows packaging also requires
 `PSX_STATIC_RUNTIME=ON`.
