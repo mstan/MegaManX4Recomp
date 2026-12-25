@@ -8,6 +8,7 @@
 #include "crash_trace.h"
 #include "mmx4_resident_catalog.h"
 #include "mmx4_language_assets.h"
+#include "mmx4_community_assets.h"
 #include "mmx4_fmv_pack.h"
 #include "mmx4_asset_tables.h"
 #include <array>
@@ -23,6 +24,9 @@ constexpr const char* Package="mmx4.localization";
 constexpr const char* Media="mmx4.japanese-media";
 constexpr const char* Translation="mmx4.translation";
 constexpr const char* Movies="mmx4.japanese-fmvs";
+// Hybrid Buster gives both arm capsules (X messages 028 and 029) one new text.
+// Its translation is a separate catalog entry: "<message id>.hybrid-buster".
+constexpr const char* HybridBusterText="94af8c09c897f50586d6726a91441bff276a385433d69479447fb05c034843f0";
 using Mmx4AssetTables::patch;
 using Mmx4AssetTables::mount_file;
 std::map<unsigned,std::vector<Member>> archives;
@@ -295,10 +299,16 @@ void translate_activate() {
             if(!native_font_compose(font,glyphs.at(uint8_t(bases[i])),cell,mark,error,i==2?6:0))throw std::runtime_error(error);
             glyphs[accents[i]]=cell;
         }
-        unsigned translated=0;
+        bool community=false;
+        for(const char* feature:Mmx4Community::Features)
+            community=community || psx_mod_feature_active(Mmx4Community::Package,feature);
+        unsigned translated=0,untranslated=0;
         for(unsigned character=0;character<3;++character) {
             const unsigned index=index_for(character==1?"ARC/PL01_U.ARC":character==2?"ARC/PL02_U.ARC":"ARC/PL00_U.ARC");
-            auto records=messages(member(archive(index),0x15));
+            const auto& source=member(archive(index),0x15);
+            CompactBank bank;
+            if(community)bank=compact_messages(source);else bank.records=messages(source);
+            auto& records=bank.records;
             bool changed=false;
             for(const auto& record:records)for(size_t p=0;p<record.size();p+=2) {
                 const unsigned c=(record[p]|unsigned(record[p+1])<<8)&0x1ff;
@@ -306,9 +316,12 @@ void translate_activate() {
             }
             for(size_t i=0;i<records.size();++i) {
                 char id[96];std::snprintf(id,sizeof id,"dialogue.%s.%03u",character==1?"zero":"x",unsigned(i));
+                const auto identity=sha(records[i]);
+                const bool hybrid=community && identity==HybridBusterText;
+                if(hybrid)std::strcat(id,".hybrid-buster");
                 const auto* e=catalog.find(id);
-                if(!e || e->translation.empty())continue;
-                if(e->source_sha256!=sha(records[i]))throw std::runtime_error(std::string("Stale source for ")+id);
+                if(!e || e->translation.empty()) {untranslated+=hybrid;continue;}
+                if(e->source_sha256!=identity)throw std::runtime_error(std::string("Stale source for ")+id);
                 NativeTextLayout layout;layout.space=0x1ff;layout.line_end=0x4000;
                 layout.page_end=0x2000;layout.text_end=0x8000;layout.progressive=0x1000;
                 layout.style=uint16_t(records[i][1]&8)<<8;
@@ -317,10 +330,15 @@ void translate_activate() {
                 records[i].clear();for(auto word:words) {records[i].push_back(uint8_t(word));records[i].push_back(uint8_t(word>>8));}
                 changed=true;++translated;
             }
-            if(changed) {member(archive(index),0x15)=message_bank(records);mount_archive(index);}
+            if(changed) {
+                member(archive(index),0x15)=community?compact_message_bank(bank):message_bank(records);
+                mount_archive(index);
+            }
         }
         member(archive(load),0x10001)=std::move(font.packed);mount_archive(load);
         std::fprintf(stderr,"mmx4.language: %s translation prepared %u native bank records; 30 native-font accent cells\n",language,translated);
+        if(untranslated)
+            std::fprintf(stderr,"mmx4.language: %u Hybrid Buster messages have no %s text in this catalog and stay in English\n",untranslated,language);
     } catch(const std::exception& e) {fail(e.what());}
 }
 }

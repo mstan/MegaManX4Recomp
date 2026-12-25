@@ -3,6 +3,8 @@
 #include <vector>
 #include <map>
 #include <stdexcept>
+#include <string>
+#include <utility>
 #include <algorithm>
 
 namespace Mmx4Language {
@@ -98,6 +100,100 @@ inline std::vector<uint8_t> message_bank(const std::vector<std::vector<uint8_t>>
     }
     // The guest loader advances its next RAM destination by this member size.
     // Retain word alignment even when edited UTF-16 glyph counts are odd.
+    data.resize((data.size()+3)&~size_t(3));
+    if(data.size()>0xa000)throw std::runtime_error("Translated X4 message bank exceeds reserved capacity");
+    return data;
+}
+// flpstrike's community patches replace the native message reader, so with any
+// of them on the bank holds one or two bytes per code instead of a halfword:
+//   u16 offset[count]; u16 dictionary[258]; messages; optional extension
+// The reader (800EA104) finds the dictionary 516 bytes before message 0. Byte
+// FF selects dictionary entry 255+next. Zero Buster's extension is native code
+// at a fixed address, so its offset inside the bank must never change.
+constexpr size_t CompactDictionary=258;
+struct CompactBank {
+    std::vector<std::vector<uint8_t>> records; // native halfword messages
+    size_t extension_at=0;
+    std::vector<uint8_t> extension;
+};
+inline CompactBank compact_messages(const std::vector<uint8_t>& data) {
+    if(data.size()<2)throw std::runtime_error("Missing compact X4 message table");
+    const size_t first=u16(data.data());
+    if(first<2+CompactDictionary*2 || first%2 || first>=data.size())
+        throw std::runtime_error("Invalid compact X4 message table");
+    const size_t dictionary=first-CompactDictionary*2;
+    CompactBank bank;size_t last=first;
+    for(size_t i=0;i<dictionary/2;++i) {
+        size_t at=u16(data.data()+i*2);
+        if(at<first)throw std::runtime_error("Invalid compact X4 message offset");
+        std::vector<uint8_t> record;
+        do {
+            if(at>=data.size())throw std::runtime_error("Unterminated compact X4 message");
+            size_t entry=data[at++];
+            if(entry==255) {
+                if(at>=data.size())throw std::runtime_error("Unterminated compact X4 message");
+                entry+=data[at++];
+            }
+            if(entry>=CompactDictionary)throw std::runtime_error("Compact X4 text code outside its dictionary");
+            const auto* code=data.data()+dictionary+entry*2;
+            record.insert(record.end(),code,code+2);
+        } while(!(record.back()&0x80));
+        last=std::max(last,at);bank.records.push_back(std::move(record));
+    }
+    bank.extension_at=std::min((last+1)&~size_t(1),data.size());
+    bank.extension.assign(data.begin()+bank.extension_at,data.end());
+    return bank;
+}
+inline std::vector<uint8_t> compact_message_bank(const CompactBank& bank) {
+    const auto& records=bank.records;
+    std::map<uint16_t,size_t> uses;
+    for(const auto& record:records) {
+        if(record.size()<2 || record.size()%2)throw std::runtime_error("Invalid X4 message record");
+        for(size_t p=0;p<record.size();p+=2)++uses[u16(record.data()+p)];
+    }
+    if(records.empty())throw std::runtime_error("Missing X4 message records");
+    if(uses.size()>CompactDictionary)
+        throw std::runtime_error("Translation uses "+std::to_string(uses.size())+
+            " different text codes; the community patches' text reader holds "+std::to_string(CompactDictionary));
+    std::vector<std::pair<uint16_t,size_t>> codes(uses.begin(),uses.end());
+    // The first 255 entries take one byte, so the most used codes go first.
+    std::stable_sort(codes.begin(),codes.end(),[](const auto& a,const auto& b){return a.second>b.second;});
+    const size_t dictionary=records.size()*2;
+    std::vector<uint8_t> data(dictionary+CompactDictionary*2);
+    std::map<uint16_t,size_t> entries;
+    for(size_t i=0;i<codes.size();++i) {
+        data[dictionary+i*2]=uint8_t(codes[i].first);data[dictionary+i*2+1]=uint8_t(codes[i].first>>8);
+        entries[codes[i].first]=i;
+    }
+    // Messages fill the space before the extension; the rest follow it.
+    std::vector<uint8_t> tail;
+    const size_t tail_at=(bank.extension_at+bank.extension.size()+1)&~size_t(1);
+    std::map<std::vector<uint8_t>,size_t> placed; // equal messages share one copy
+    for(size_t i=0;i<records.size();++i) {
+        auto found=placed.find(records[i]);
+        if(found==placed.end()) {
+            std::vector<uint8_t> packed;
+            for(size_t p=0;p<records[i].size();p+=2) {
+                const size_t entry=entries.at(u16(records[i].data()+p));
+                if(entry<255)packed.push_back(uint8_t(entry));
+                else {packed.push_back(255);packed.push_back(uint8_t(entry-255));}
+            }
+            if(packed.size()%2)packed.push_back(0);
+            const bool front=bank.extension.empty() || data.size()+packed.size()<=bank.extension_at;
+            if(!i && !front)throw std::runtime_error("First X4 message does not fit before the community patch code");
+            auto& target=front?data:tail;
+            const size_t at=(front?0:tail_at)+target.size();
+            if(at>65535)throw std::runtime_error("Compact X4 message offset overflow");
+            target.insert(target.end(),packed.begin(),packed.end());
+            found=placed.emplace(records[i],at).first;
+        }
+        data[i*2]=uint8_t(found->second);data[i*2+1]=uint8_t(found->second>>8);
+    }
+    if(!bank.extension.empty()) {
+        data.resize(bank.extension_at);
+        data.insert(data.end(),bank.extension.begin(),bank.extension.end());
+        if(!tail.empty()) {data.resize(tail_at);data.insert(data.end(),tail.begin(),tail.end());}
+    }
     data.resize((data.size()+3)&~size_t(3));
     if(data.size()>0xa000)throw std::runtime_error("Translated X4 message bank exceeds reserved capacity");
     return data;

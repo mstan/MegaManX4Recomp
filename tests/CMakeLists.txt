@@ -76,6 +76,20 @@ mmx4_test(mmx4_localization_assets_test test_localization_assets.cpp
     ENGINE src/native_text.cpp third_party/json11/json11.cpp src/mod_media.cpp
         src/iso_reader.cpp src/cue_sheet.cpp src/psx_sha256.c
     LIBS recomp-image-core::core)
+# Both languages with every community patch subset. The message banks are rebuilt
+# from the catalogs; with the player's disc the whole archives are checked too.
+set(MMX4_TRANSLATION_ARGS --translation-community
+    "${MMX4_PACKAGES}/mmx4.community-patches/1.0.0/assets.x4delta"
+    "${MMX4_PACKAGES}/mmx4.localization/1.0.0/catalog/es.json"
+    "${MMX4_PACKAGES}/mmx4.localization/1.0.0/catalog/pt-br.json")
+add_test(NAME mmx4_translation_community_test
+    COMMAND mmx4_localization_assets_test ${MMX4_TRANSLATION_ARGS})
+find_file(MMX4_DISC_CUE "Mega Man X4.cue" DOC "Player's original USA disc for asset tests"
+    PATHS "${MMX4_ROOT}/mmx4" NO_DEFAULT_PATH)
+if(MMX4_DISC_CUE)
+    add_test(NAME mmx4_translation_community_disc_test
+        COMMAND mmx4_localization_assets_test ${MMX4_TRANSLATION_ARGS} "${MMX4_DISC_CUE}")
+endif()
 mmx4_test(mmx4_preloaded_mods_test test_preloaded_mods.cpp
     MODS mmx4_stage_escape_plugin.c mmx4_boss_rush_skip_plugin.c
     ENGINE src/mod_packages.cpp src/mod_media.cpp src/iso_reader.cpp src/disc_path.cpp

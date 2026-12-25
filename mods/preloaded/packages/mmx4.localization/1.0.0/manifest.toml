@@ -144,8 +144,8 @@ format = "file"
 hidden = true
 default = "catalog/es.json"
 required = true
-size = 62224
-sha256 = "42a1897ac46d31eb42198c6af0c60149dc92f7a0304dd39f2301e93620a07fcc"
+size = 64526
+sha256 = "7e77c65c9d176cc16f56927415ef49fb4b9612d19ba7f8afef218e00b3592952"
 
 [[resource]]
 feature = "translation"
@@ -156,8 +156,8 @@ format = "file"
 hidden = true
 default = "catalog/pt-br.json"
 required = true
-size = 61672
-sha256 = "bd6a7efd314d15de8b34fef44b62f58309bb96c58545af4afe467fc024414702"
+size = 63990
+sha256 = "7ab2f18f7e6b8c44e3532b34e7f6669f90f03588ceec9ece1e6cf3a588ddd245"
 
 [[plugin]]
 feature = "translation"

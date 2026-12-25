@@ -41,7 +41,7 @@ class TranslationModTests(unittest.TestCase):
 
     def test_portuguese_catalog_preserves_both_language_resources(self):
         self.source=json.loads((module.PACKAGE/'catalog/pt-br.json').read_text(encoding='utf-8'))
-        self.assertEqual(module.validate(self.source),102)
+        self.assertEqual(module.validate(self.source),104)
         self.source['entries'][0]['translation']='À ação! Você está pronto?'
         with tempfile.TemporaryDirectory() as directory:
             catalog=Path(directory)/'pt-br.json';output=Path(directory)/'portuguese.psxmod'
@@ -75,8 +75,26 @@ class TranslationModTests(unittest.TestCase):
             self.source['entries'][0]['translation']=invalid
             with self.assertRaises(ValueError):module.validate(self.source)
 
+    def test_every_community_patch_installs_the_compact_text_reader(self):
+        # The adapter writes compact banks whenever any of these is on.
+        path=ROOT/'mods/preloaded/packages/mmx4.community-patches/1.0.0/manifest.toml'
+        manifest=tomllib.loads(path.read_text(encoding='utf-8'))
+        header=(ROOT/'src/mods/mmx4_community_assets.h').read_text(encoding='utf-8')
+        readers=[]
+        for feature in (f['id'] for f in manifest['feature']):
+            self.assertIn(f'"{feature}"',header)
+            image={}
+            for patch in manifest['patch']:
+                if patch['feature']==feature:
+                    image.update((patch['address']+i,b) for i,b in enumerate(bytes.fromhex(patch['replace'])))
+            sites=[0x80022570,0x8002329c,0x800232a4,0x80023450,*range(0x800ea104,0x800ea168,4)]
+            readers.append([[image.get(site+i) for i in range(4)] for site in sites])
+        self.assertEqual(len(readers),4)
+        self.assertNotIn(None,sum(readers[0],[]))
+        self.assertTrue(all(reader==readers[0] for reader in readers))
+
     def test_empty_translation_preserves_native_fallback(self):
         self.source['entries'][0]['translation']=''
-        self.assertEqual(module.validate(self.source),101)
+        self.assertEqual(module.validate(self.source),103)
 
 if __name__=='__main__':unittest.main()

@@ -29,7 +29,7 @@ def validate(data):
         if not isinstance(entry, dict):
             raise ValueError('Each translation entry must be an object')
         key = entry.get('id', '')
-        if not isinstance(key, str) or not re.fullmatch(r'dialogue\.(x|zero)\.\d{3}', key) or key in ids:
+        if not isinstance(key, str) or not re.fullmatch(r'dialogue\.(x|zero)\.\d{3}(\.hybrid-buster)?', key) or key in ids:
             raise ValueError(f'Invalid or duplicate message ID: {key}')
         ids.add(key)
         if not isinstance(entry.get('original'), str) or not entry['original']:
