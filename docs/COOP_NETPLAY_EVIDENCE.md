@@ -142,3 +142,31 @@ they are not production performance. All22 Windows checks and the Linux
 memory/camera checks pass. Inspected independent images retain each seat's
 own body, HUD, scenery and enemies. Wider stage/network performance remains
 for playtesting; these are loopback and controlled intro qualifications.
+
+## Release build qualification, 2026-12-26
+
+Versions 1.0.38-alpha.1 and 1.0.38 refused to start online. The host profile
+catalog still named the 1.0.37 build: another engine identity, and the bundled
+OpenBIOS before it was re-pinned (checksum `c4daeb88`, now `c4daf192`).
+
+Revision 2 of `mmx4.win64.enhanced.release` and `mmx4.linux64.enhanced.release`
+names execution identity
+`ddef255d7a92a841ba977b8954ccde14e74ce8fb61a68b51f49f29b7813c8b11`
+(psxrecomp `f7feb009`). Each platform's finished release package was run as two
+hidden players on one computer, delay-sync, input delay 2, ordinary player
+route, keyboard input only, different inputs for each player:
+
+| Package | Compiler | Ticks | Digest sets compared | Mismatches |
+| --- | --- | --- | --- | --- |
+| Windows ZIP | MinGW GCC 15.2.0 | 17568 | 550 | 0 |
+| Linux AppImage (WSL Ubuntu) | GCC 13.3.0 | 10528 | 330 | 0 |
+
+A set holds the core digest and its eleven parts; both players log one every 32
+ticks. The engine also exchanges the core digest of every tick and reported no
+difference in either run. Both runs played X and Zero through the first section
+of the intro stage and into the second, with deaths and restarts; the Windows
+run also passed through a game over. Neither cleared the stage. Two computers,
+the online lobby and a match between Windows and Linux were not run.
+
+The catalog names one exact build. After a new engine pin or a change to
+compiled title code, repeat these runs before changing it.

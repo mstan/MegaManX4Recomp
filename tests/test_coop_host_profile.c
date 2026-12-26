@@ -1,3 +1,4 @@
+#undef NDEBUG /* a release-type test tree must still check */
 #include "mmx4_coop_host_profile.h"
 #include "execution_profile.h"
 #include <assert.h>
@@ -13,6 +14,18 @@ static PSXModNetplayProfile profile = {
 };
 const PSXModNetplayProfile *psx_mod_netplay_profile(void) { return &profile; }
 
+/* The image the pinned engine really ships, not a copy of the expected value. */
+static uint32_t bundled_bios_wordsum(void) {
+    FILE *f = fopen(MMX4_BUNDLED_BIOS, "rb");
+    assert(f);
+    uint32_t sum = 0;
+    uint8_t b[4];
+    while (fread(b, 1, 4, f) == 4)
+        sum += b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
+    fclose(f);
+    return sum;
+}
+
 int main(void) {
     uint8_t image[32] = {1};
     PSXModNetplayHostStartup c = {0};
@@ -26,7 +39,7 @@ int main(void) {
     c.declared_build_manifest_sha256 = "a123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     c.declared_build_manifest_schema = 1;
     c.builtin_bios_image_id = "OPENBIOS";
-    c.builtin_bios_image_wordsum = 0xc4daeb88u;
+    c.builtin_bios_image_wordsum = bundled_bios_wordsum();
     c.slot_count = c.player_count = 2;
     c.occupied_mask = 3;
     c.renderer = c.retained_texture_banks = 1;
@@ -35,12 +48,14 @@ int main(void) {
     /* A refusal control must really exercise the old/current ID boundary. */
     assert(strcmp(PSX_EXECUTION_ID, MMX4_HOST_EXECUTION));
 #endif
-#ifdef EXPECT_REFUSAL
+#if defined(EXPECT_REFUSAL) || !MMX4_HOST_COMPILER
+    /* Another build of the same source offers nothing. */
     assert(!mmx4_coop_host_profiles(&c, &cat) && cat.count == 0);
 #else
     assert(!strcmp(PSX_EXECUTION_ID, MMX4_HOST_EXECUTION));
     assert(mmx4_coop_host_profiles(&c, &cat) && cat.count == 1);
     assert(cat.rules->flags == PSX_HOST_PROFILE_PORTABLE);
+    assert(cat.rules->revision == MMX4_HOST_REVISION);
     assert(!strcmp(cat.rules->profile, MMX4_HOST_PROFILE));
 #if defined(__linux__)
     assert(!strcmp(cat.rules->profile, "mmx4.linux64.enhanced.release"));

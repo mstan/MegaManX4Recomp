@@ -6,15 +6,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#if defined(__GNUC__) && !defined(__clang__) && defined(__x86_64__) && \
-    ((defined(_WIN32) && defined(_WIN64) && defined(__MINGW64__) && \
-      __GNUC__ == 15 && __GNUC_MINOR__ == 2 && __GNUC_PATCHLEVEL__ == 0) || \
-     (defined(__linux__) && __GNUC__ == 13 && __GNUC_MINOR__ == 3 && __GNUC_PATCHLEVEL__ == 0))
-#define MMX4_HOST_COMPILER 1
-#else
-#define MMX4_HOST_COMPILER 0
-#endif
-
 static int valid_sha(const char *s) {
     unsigned nonzero = 0;
     if (!s || strlen(s) != 64) return 0;
@@ -38,7 +29,7 @@ static int release_context(const PSXModNetplayHostStartup *c) {
         c->available_backends == PSX_HOST_BACKEND_ENHANCED && c->fp_contract == 2 &&
         c->interpreted_overlays_sealed == 1 && c->builtin_linked_bios == 1 &&
         c->builtin_bios_image_id && !strcmp(c->builtin_bios_image_id, "OPENBIOS") &&
-        c->builtin_bios_image_wordsum == 0xc4daeb88u &&
+        c->builtin_bios_image_wordsum == MMX4_HOST_BIOS_WORDSUM &&
         c->slot_count == 2 && players == 2 && seats == 3u && !c->rollback &&
         c->renderer == 1 && c->retained_texture_banks == 1 && c->aspect_index == 0 &&
         !c->observer && (c->direct_loopback_scope == 0 || c->direct_loopback_scope == 1) &&
@@ -63,7 +54,7 @@ int mmx4_coop_host_profiles(const PSXModNetplayHostStartup *c, PSXHostProfileCat
     static PSXHostProfileRule rule;
     memset(&rule, 0, sizeof rule);
     strcpy(rule.profile, MMX4_HOST_PROFILE);
-    rule.revision = 1;
+    rule.revision = MMX4_HOST_REVISION;
     rule.priority = 1;
     rule.flags = PSX_HOST_PROFILE_PORTABLE;
     rule.implementation_count = 1;

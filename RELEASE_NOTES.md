@@ -1,5 +1,17 @@
 # Mega Man X4 Recompiled release notes
 
+## v1.0.39 - Online play works again, steadier Widescreen
+
+- Online play starts again. Version 1.0.38 refused every online match.
+- In Widescreen, enemies and objects are created before they come into view, so they no longer pop up in the middle of the picture.
+- In Widescreen, backgrounds keep still when the view does.
+- The stairs before Split Mushroom are shown centred in 4:3.
+- The rooms of Cyber Peacock and Sigma fill the wide picture.
+- The view when the tunnel in Slash Beast's stage ends no longer glitches.
+
+Memory cards are kept. Save states from older versions do not load. Netplay
+players need the same release.
+
 ## v1.0.38 - Co-op with Zero Buster, Widescreen fixes, more disc copies
 
 New since 1.0.38 Alpha 2:

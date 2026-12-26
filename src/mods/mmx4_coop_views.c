@@ -61,16 +61,64 @@ Mmx4CoopView mmx4_coop_view_follow(Mmx4CoopView previous,
             bounds.minimum_y,bounds.maximum_y)};
     return view;
 }
+uint32_t mmx4_placement_table_pointer(int stage,int section) {
+    if(stage<0 || stage>=15 || section<0 || section>1)return 0;
+    return 0x800F43C8u+(unsigned)stage*8u+(unsigned)section*4u;
+}
+int mmx4_placement_table_valid(uint32_t table) {
+    /* Records have an eight-byte stride relative to their table, but the
+     * table itself is only four-byte aligned (stages 4, 8, 9, 10 and 11). */
+    return !(table&3u) && table>=0x80010000u && table<0x80200000u;
+}
+int mmx4_placement_prefetched(unsigned category,unsigned type) {
+    if(category<3u)return 1; /* Enemies and items; bosses have their own rule. */
+    /* Everything else shares its tables with controllers: checkpoints, scroll
+     * and layer changes, scenery cycles and enemy generators run from the
+     * moment they are created, so they keep the original scan. These handlers
+     * only draw themselves and wait for a touch or a shot. */
+    switch(category<<8|type) {
+    case 0x317: case 0x31d: /* Tile patches, animated while in view. */
+    case 0x31e:             /* Ride Armor. */
+    case 0x400: case 0x401: case 0x404: case 0x406: case 0x40a:
+    case 0x416: case 0x418: case 0x419: /* Destructible scenery and doorways. */
+    case 0x402:             /* Life and weapon energy, tanks. */
+    case 0x408: case 0x40d: /* Doors and hatches. */
+    case 0x40b:             /* Teleporters. */
+    case 0x41a:             /* Dr. Light's capsules open at 64 pixels. */
+        return 1;
+    default:return 0;
+    }
+}
+static int signed_bound(int x) { return x<-32768?-32768:x>32767?32767:x; }
+PSXPlacementRect mmx4_placement_window(int camera_x,int camera_y,int margin) {
+    if(margin<0)margin=0;
+    return (PSXPlacementRect){signed_bound(camera_x-48-margin),signed_bound(camera_x+368+margin),
+        signed_bound(camera_y-48),signed_bound(camera_y+288)};
+}
+unsigned mmx4_placement_edges(PSXPlacementRect window,int move_x,int move_y,PSXPlacementRect out[2]) {
+    /* 80028E24 repeats these 32 pixels on every frame of movement. Many enemies
+     * remove themselves 32 pixels outside the view, so one created further out
+     * dies at once; only the repeated strip brings it back in time. */
+    unsigned count=0;
+    if(move_x) {
+        out[count]=window;
+        if(move_x>0)out[count++].left=window.right-32;
+        else out[count++].right=window.left+32;
+    }
+    if(move_y) {
+        out[count]=window;
+        if(move_y>0)out[count++].top=window.bottom-32;
+        else out[count++].bottom=window.top+32;
+    }
+    return count;
+}
 unsigned mmx4_coop_view_regions(const Mmx4CoopView views[2],
     const Mmx4CoopViewActor actors[2],int scene_owner,int margin,
     PSXPlacementRect regions[2]) {
     unsigned count=0;
-    if(margin<0)margin=0;
     for(unsigned seat=0;seat<2;++seat) {
         if(!actors[seat].active || (scene_owner>=0 && scene_owner!=(int)seat))continue;
-        Mmx4CoopView view=views[seat];
-        regions[count++]=(PSXPlacementRect){view.camera_x-48-margin,view.camera_x+368+margin,
-            view.camera_y-48,view.camera_y+288};
+        regions[count++]=mmx4_placement_window(views[seat].camera_x,views[seat].camera_y,margin);
     }
     return count;
 }
