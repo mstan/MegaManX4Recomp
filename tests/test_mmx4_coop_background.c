@@ -29,7 +29,8 @@ int mmx4_coop_alive(unsigned seat){(void)seat;return 1;}
 int mmx4_coop_lifecycle_script_owner(void){return -1;}
 int mmx4_coop_split_camera_copy(unsigned seat,uint8_t camera[0xFC]){(void)seat;(void)camera;return 0;}
 int psx_mod_local_view_scope(void){return (int)local;}
-int32_t psx_mod_widescreen_x_margin(void){return 0;}
+static int side_margin;
+int32_t psx_mod_widescreen_x_margin(void){return side_margin;}
 static int wide;
 static WsViewAnchor layer_view[3];
 static unsigned tagged_layer=99;
@@ -61,8 +62,71 @@ int psx_mod_netplay_aspect(void){return 0;}
 int psx_mod_set_fixed_display_aspect(uint32_t n,uint32_t d){(void)n;(void)d;return 1;}
 int psx_mod_set_adaptive_display_aspect(uint32_t n,uint32_t d){(void)n;(void)d;return 1;}
 int psx_mod_option_value(const char *p,const char *f,const char *o,char *v,uint32_t n){(void)p;(void)f;(void)o;(void)v;(void)n;return 0;}
-void psx_dispatch_call(CPUState *cpu,uint32_t p,uint32_t c){(void)cpu;(void)p;(void)c;}
+static void original_scan(CPUState *cpu);
+static unsigned full_table;
+void psx_dispatch_call(CPUState *cpu,uint32_t p,uint32_t c){(void)c;if(p==0x80028FECu)original_scan(cpu);}
 #include "../src/mods/mmx4_widescreen_plugin.c"
+/* 80028FEC over one rectangle, with an object table that can be full. */
+static void original_scan(CPUState *cpu){
+    uint32_t record=psx_mod_read_word(0x800F43C8u+psx_mod_read_byte(MMX4_PLAY+12u)*8u+psx_mod_read_byte(MMX4_PLAY+13u)*4u);
+    PSXPlacementRect r={(int32_t)cpu->gpr[4],(int32_t)cpu->gpr[5],(int32_t)cpu->gpr[6],(int32_t)cpu->gpr[7]};
+    for(;psx_mod_read_byte(record+3u)!=255u;record+=8u){
+        if((psx_mod_read_byte(record)&0x81u) || !psx_placement_contains(r,(int16_t)psx_mod_read_half(record+4u),
+            (int16_t)psx_mod_read_half(record+6u)))continue;
+        CPUState call={0};call.gpr[31]=0x8002916Cu;call.gpr[18]=record+3u;call.gpr[19]=record;
+        if(mmx4_extra_placement(&call,0x800293E8u) || full_table)continue;
+        psx_mod_write_byte(record,(uint8_t)(psx_mod_read_byte(record)|1u));
+        call.gpr[17]=1;mmx4_placement_spawned(&call,0x80029284u);
+    }
+}
+static void placement(uint32_t record,unsigned category,unsigned type,int x,int y){
+    psx_mod_write_byte(record,0);psx_mod_write_byte(record+1u,(uint8_t)type);psx_mod_write_byte(record+2u,0);
+    psx_mod_write_byte(record+3u,(uint8_t)category);
+    psx_mod_write_half(record+4u,(uint16_t)x);psx_mod_write_half(record+6u,(uint16_t)y);
+}
+static void scan_from(int previous,int x){
+    CPUState cpu={0};cpu.gpr[29]=0x801FF000u;
+    psx_mod_write_half(LAYERS+22u,(uint16_t)previous);psx_mod_write_half(LAYERS+10u,(uint16_t)x);
+    mmx4_scan_view(&cpu,0x80028E24u);CHECK(cpu.gpr[29]==0x801FF000u);
+}
+static void wide_placements(void){
+    /* Slash Beast's second section: a table that is only four-byte aligned. */
+    const uint32_t table=0x800F7D3Cu,soldier=table,door=table+8u,controller=table+16u,boss=table+24u;
+    split=0;side_margin=106;placement_state=0x801A0000u;full_table=0;
+    psx_mod_write_byte(MMX4_PLAY+12u,8);psx_mod_write_byte(MMX4_PLAY+13u,1);
+    psx_mod_write_word(0x800F43C8u+8u*8u+4u,table);
+    psx_mod_write_byte(LAYERS,1);psx_mod_write_half(LAYERS+14u,248);psx_mod_write_half(LAYERS+26u,248);
+    placement(soldier,0,32,1000,300);placement(door,4,8,470,300);
+    placement(controller,3,6,460,300);placement(boss,0,54,465,300);psx_mod_write_byte(table+35u,255);
+    CPUState reset={0};mmx4_placement_reset(&reset,0);
+    /* Stage start: everything the wide view shows exists at once. */
+    scan_from(48,48);CHECK(psx_mod_read_byte(door)==1 && !psx_mod_read_byte(controller) && !psx_mod_read_byte(boss));
+    /* A soldier removes itself beyond 32 pixels. It must still arrive. */
+    int x=500,created=0;scan_from(48,x);
+    for(int still=0;x<600;++x){
+        int before=psx_mod_read_byte(soldier);scan_from(x,x+1);
+        if(!before && psx_mod_read_byte(soldier))++created;
+        if(1000-(x+1)>320+106+32)psx_mod_write_byte(soldier,0);else ++still;
+        if(still)CHECK(psx_mod_read_byte(soldier)==1);
+    }
+    CHECK(created>=16);
+    /* Beaten inside the picture: gone until the view has left it behind. */
+    psx_mod_write_byte(soldier,0);
+    for(;x<700;++x){scan_from(x,x+1);CHECK(!psx_mod_read_byte(soldier));}
+    for(;x>560;--x){scan_from(x,x-1);CHECK(!psx_mod_read_byte(soldier));}
+    scan_from(x,x);CHECK(!psx_mod_read_byte(soldier)); /* No repeat while the camera stands still. */
+    scan_from(x,300);scan_from(300,500);CHECK(!psx_mod_read_byte(soldier));
+    for(x=500;x<560;++x)scan_from(x,x+1);
+    CHECK(psx_mod_read_byte(soldier)==1);
+    /* No free object: tried again on the next step, not at the old edge. */
+    psx_mod_write_byte(soldier,0);scan_from(x,300);full_table=1;scan_from(300,530);CHECK(!psx_mod_read_byte(soldier));
+    full_table=0;scan_from(530,531);CHECK(psx_mod_read_byte(soldier)==1);
+    /* 4:3 leaves everything to the original scan. */
+    psx_mod_write_byte(soldier,0);side_margin=0;scan_from(531,600);CHECK(!psx_mod_read_byte(soldier));
+    split=1;placement_state=0;psx_mod_write_byte(LAYERS,0);
+    for(unsigned field=10;field<=26;field+=4)psx_mod_write_half(LAYERS+field,0);
+    psx_mod_write_byte(MMX4_PLAY+12u,0);psx_mod_write_byte(MMX4_PLAY+13u,0);
+}
 /* Only the wide strips hold a boss back. The original scan still creates it,
  * and ordinary enemies keep appearing across the whole wide view. */
 static void boss_placements(void){
@@ -111,10 +175,10 @@ static void tile_stamps(void){
     CHECK(!psx_mod_read_word(stamp_state) && stamped_tile(1,4016,736,7)==7);
     for(int i=0;i<200;++i){cpu.gpr[5]=(uint32_t)(i*48);mmx4_tile_patch(&cpu,0x800DA984u);}
     for(int i=0;i<200;++i)CHECK(stamped_tile(1,i*48+16,736,7)==0x8022);
-    /* The two animation-only scenery types may start across the wide view. */
+    /* Two animation-only scenery types and the Ride Armor may start across the wide view. */
     for(unsigned type=0;type<64;++type){
         psx_mod_write_byte(0x80110001u,(uint8_t)type);psx_mod_write_byte(0x80110003u,3);
-        CHECK(placement_is_trackable(0x80110000u)==(type==23||type==29));
+        CHECK(placement_is_trackable(0x80110000u)==(type==23||type==29||type==30));
     }
     mmx4_placement_reset(&cpu,0);stamp_state=0;placement_state=0;split=1;
     psx_mod_write_byte(MMX4_PLAY+12u,0);psx_mod_write_byte(MMX4_PLAY+13u,0);
@@ -297,7 +361,7 @@ int main(void){
     tile_stamps();
     arena=0x01000000u;sliding_range();
     scripted_layers();room_backdrop();
-    boss_placements();
+    boss_placements();wide_placements();
     CHECK(!native_coop_menu());menu_personal=1;CHECK(native_coop_menu());
     menu_personal=0;menu_shared=1;CHECK(native_coop_menu());menu_shared=0;
     CHECK(!native_coop_menu()); /* World classification resumes immediately. */
