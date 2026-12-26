@@ -464,16 +464,7 @@ static int placement_index(uint32_t record,unsigned *index) {
     *index=(record-base)/8u;return 1;
 }
 static int placement_is_trackable(uint32_t record) {
-    unsigned category=psx_mod_read_byte(record+3u);
-    /* Original category4/type4 handler800C081C installs the destructible
-     * door's native hitbox and health. Its artwork is already part of the
-     * authored map, so widening only its rendering leaves shots passing
-     * through until the old scan finally creates the collision actor. */
-    if(category<3u)return 1;
-    unsigned type=psx_mod_read_byte(record+1u);
-    /* Category3 types23/29 only animate a tile patch while they are in view
-     * (800BAA30, 800BC144), so the wider view needs them earlier too. */
-    return category==4u?type==4u:category==3u && (type==23u || type==29u);
+    return mmx4_placement_prefetched(psx_mod_read_byte(record+3u),psx_mod_read_byte(record+1u));
 }
 static void mmx4_placement_spawned(CPUState *cpu,uint32_t address) {
     (void)address;unsigned index;
@@ -521,7 +512,6 @@ static int mmx4_extra_placement(CPUState *cpu, uint32_t address) {
     if(!supplemental_scan)return 0;
     cpu->gpr[2]=0;return 1;
 }
-static int signed_bound(int x) { return x<-32768?-32768:x>32767?32767:x; }
 static unsigned split_cameras(uint8_t cameras[2][0xFC]) {
     if(!mmx4_coop_split_views() || !mmx4_coop_ready() || mmx4_coop_projected() ||
        psx_mod_local_view_scope())return 0;
@@ -551,10 +541,9 @@ static void mmx4_searchlight_scan(CPUState *cpu, uint32_t address) {
         }
         *cpu=saved;cpu->gpr[29]-=32u;
         uint32_t arg=cpu->gpr[29]+16u,old=psx_mod_read_word(arg);
-        cpu->gpr[4]=(uint32_t)signed_bound(x-48-margin);
-        cpu->gpr[5]=(uint32_t)signed_bound(x+368+margin);
-        cpu->gpr[6]=(uint32_t)signed_bound(y-48);
-        cpu->gpr[7]=(uint32_t)signed_bound(y+288);
+        PSXPlacementRect window=mmx4_placement_window(x,y,margin);
+        cpu->gpr[4]=(uint32_t)window.left;cpu->gpr[5]=(uint32_t)window.right;
+        cpu->gpr[6]=(uint32_t)window.top;cpu->gpr[7]=(uint32_t)window.bottom;
         psx_mod_write_word(arg,saved.gpr[4]);cpu->gpr[31]=0x800b6cb4u;
         psx_dispatch_call(cpu,0x800b6eb4u,cpu->gpr[31]);
         psx_mod_write_word(arg,old);
@@ -597,31 +586,48 @@ static void mmx4_scan_view(CPUState *cpu, uint32_t address) {
     if(!placement_state)return;
     if (margin<=0 || !psx_mod_read_byte(LAYERS)) { psx_mod_write_word(placement_state+4u,0);return; }
     int x=(int16_t)psx_mod_read_half(LAYERS+10),y=(int16_t)psx_mod_read_half(LAYERS+14);
-    int stage=(int8_t)psx_mod_read_byte(0x801721ccu),variant=(int8_t)psx_mod_read_byte(0x801721cdu);
-    uint32_t table=psx_mod_read_word(0x800f43c8u+(uint32_t)(stage*8+variant*4));
-    if((table&7u) || table<0x80010000u || table>=0x80200000u)return;
+    uint32_t pointer=mmx4_placement_table_pointer((int8_t)psx_mod_read_byte(MMX4_PLAY+12u),
+        (int8_t)psx_mod_read_byte(MMX4_PLAY+13u));
+    uint32_t table=pointer?psx_mod_read_word(pointer):0u;
+    if(!mmx4_placement_table_valid(table)) {
+        psx_mod_counter_add("mmx4.renderer.placement-table-rejected",1);return;
+    }
     if(table!=psx_mod_read_word(placement_state)) {
         mmx4_placement_reset(cpu,address);psx_mod_write_word(placement_state,table);
     }
-    PSXPlacementRect now={signed_bound(x-48-margin),signed_bound(x+368+margin),
-        signed_bound(y-48),signed_bound(y+288)},old={
+    PSXPlacementRect now=mmx4_placement_window(x,y,margin),old={
         (int32_t)psx_mod_read_word(placement_state+8),(int32_t)psx_mod_read_word(placement_state+12),
         (int32_t)psx_mod_read_word(placement_state+16),(int32_t)psx_mod_read_word(placement_state+20)};
     /* A killed placement stays visited while it is in the extended activation
-     * area. Once it leaves, original respawn behavior is restored. Bitmap and
-     * previous view live in snapshot/rollback memory, including save reloads. */
+     * area, except on the edge the camera moves towards, where the original
+     * repeats its scan. Once it leaves, original respawn behavior is restored.
+     * Bitmap and previous view live in snapshot/rollback memory, including save
+     * reloads. */
+    PSXPlacementRect edges[2];unsigned retries=0,edge_count=mmx4_placement_edges(now,
+        x-(int16_t)psx_mod_read_half(LAYERS+22),y-(int16_t)psx_mod_read_half(LAYERS+26),edges);
     for(unsigned i=0;i<PLACEMENT_COUNT && table+i*8u+8u<=0x80200000u;++i) {
         uint32_t record=table+i*8u,p=placement_state+32u+i/8u;unsigned mask=1u<<(i&7u);
         if(psx_mod_read_byte(record+3u)==255u)break;
-        int inside=psx_placement_contains(now,(int16_t)psx_mod_read_half(record+4u),
-            (int16_t)psx_mod_read_half(record+6u));
-        if(inside && placement_is_trackable(record) && (psx_mod_read_byte(record)&1u))
-            psx_mod_write_byte(p,psx_mod_read_byte(p)|mask);
-        else if((psx_mod_read_byte(p)&mask) && !inside)
-            psx_mod_write_byte(p,psx_mod_read_byte(p)&~mask);
+        if(!placement_is_trackable(record))continue;
+        int px=(int16_t)psx_mod_read_half(record+4u),py=(int16_t)psx_mod_read_half(record+6u);
+        int inside=psx_placement_contains(now,px,py),visited=(psx_mod_read_byte(p)&mask)!=0;
+        unsigned latch=psx_mod_read_byte(record);
+        if(inside && (latch&1u))psx_mod_write_byte(p,psx_mod_read_byte(p)|mask);
+        else if(!inside) {
+            if(visited)psx_mod_write_byte(p,psx_mod_read_byte(p)&~mask);
+        } else if(!(latch&0x80u) && mmx4_coop_view_contains(edges,edge_count,px,py) &&
+                  !placement_is_boss(psx_mod_read_byte(record+3u),psx_mod_read_byte(record+1u))) {
+            /* Removed itself, or found no free slot. */
+            if(visited)psx_mod_write_byte(p,psx_mod_read_byte(p)&~mask);
+            ++retries;
+        }
     }
-    PSXPlacementRect strips[4];unsigned count=psx_placement_exposed(old,now,
+    PSXPlacementRect strips[6];unsigned count=psx_placement_exposed(old,now,
         psx_mod_read_word(placement_state+4u)!=0,strips);
+    if(retries) {
+        for(unsigned i=0;i<edge_count;++i)strips[count++]=edges[i];
+        psx_mod_counter_add("mmx4.renderer.placement-retries",retries);
+    }
     psx_mod_write_word(placement_state+4u,1);
     psx_mod_write_word(placement_state+8u,(uint32_t)now.left);psx_mod_write_word(placement_state+12u,(uint32_t)now.right);
     psx_mod_write_word(placement_state+16u,(uint32_t)now.top);psx_mod_write_word(placement_state+20u,(uint32_t)now.bottom);

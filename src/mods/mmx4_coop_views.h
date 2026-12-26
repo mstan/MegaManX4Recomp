@@ -20,6 +20,15 @@ typedef struct {
     uint8_t seen[MMX4_COOP_PLACEMENTS/8u];
 } Mmx4CoopViewVisits;
 
+/* Address of the guest pointer to a section's placement table, 0 if none. */
+uint32_t mmx4_placement_table_pointer(int stage,int section);
+int mmx4_placement_table_valid(uint32_t table);
+/* Whether a placement may be created as soon as the wide view needs it. */
+int mmx4_placement_prefetched(unsigned category,unsigned type);
+/* The original 48-pixel activation border around the widened view. */
+PSXPlacementRect mmx4_placement_window(int camera_x,int camera_y,int margin);
+/* The outer strips of that window on the sides the camera moves towards. */
+unsigned mmx4_placement_edges(PSXPlacementRect window,int move_x,int move_y,PSXPlacementRect out[2]);
 int mmx4_coop_views_requested(int online,const char *cameras);
 uint8_t mmx4_coop_ride_draw_priority(uint8_t native,unsigned owner);
 int mmx4_coop_camera_world_ready(unsigned mode,unsigned phase,unsigned primary_state,int scene_owner);

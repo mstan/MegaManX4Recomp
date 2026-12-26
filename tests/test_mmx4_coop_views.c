@@ -133,6 +133,44 @@ int main(void) {
     CHECK(mmx4_coop_view_spawn_allowed(&visits,7,1,0));
     CHECK(!mmx4_coop_view_spawn_allowed(&visits,7,0,0));
     CHECK(!mmx4_coop_view_spawn_allowed(&visits,MMX4_COOP_PLACEMENTS,1,0));
+    /* Every table address of the disc, stages 0..12. Eight are not a multiple
+     * of eight; rejecting those left their stages without a wider scan. */
+    static const uint32_t tables[]={0x800f4a70,0x800f4ca8,0x800f5020,0x800f5200,0x800f55f8,
+        0x800f5860,0x800f6138,0x800f6308,0x800f66b4,0x800f6854,0x800f6ad8,0x800f6e78,0x800f7218,
+        0x800f7480,0x800f76b8,0x800f7960,0x800f7ac4,0x800f7d3c,0x800f8184,0x800f81ec,0x800f848c,
+        0x800f855c,0x800f87e0,0x800f88f0};
+    for(unsigned i=0;i<sizeof tables/sizeof *tables;++i)CHECK(mmx4_placement_table_valid(tables[i]));
+    CHECK(!mmx4_placement_table_valid(0));          /* Sections 9-1 and 10-1. */
+    CHECK(!mmx4_placement_table_valid(0x800f7d3eu));
+    CHECK(!mmx4_placement_table_valid(0x80200000u));
+    CHECK(mmx4_placement_table_pointer(8,1)==0x800f440cu);
+    CHECK(!mmx4_placement_table_pointer(-1,0) && !mmx4_placement_table_pointer(15,0) &&
+          !mmx4_placement_table_pointer(0,2) && !mmx4_placement_table_pointer(0,-1));
+    /* Slash Beast's train starts at camera 48 and its first Mettaur waits at
+     * 419,331: outside the original window, inside every wider one. */
+    PSXPlacementRect window=mmx4_placement_window(48,248,0);
+    CHECK(window.left==0 && window.right==416 && window.top==200 && window.bottom==536);
+    CHECK(!psx_placement_contains(window,419,331));
+    CHECK(psx_placement_contains(mmx4_placement_window(48,248,53),419,331));
+    window=mmx4_placement_window(48,248,106);
+    CHECK(window.left==-106 && window.right==522 && window.top==200 && window.bottom==536);
+    window=mmx4_placement_window(32600,-32760,533);
+    CHECK(window.right==32767 && window.top==-32768);
+    /* The outer 32 pixels repeat while the camera moves towards them. */
+    PSXPlacementRect edge[2],around=mmx4_placement_window(1000,248,106);
+    CHECK(mmx4_placement_edges(around,0,0,edge)==0);
+    CHECK(mmx4_placement_edges(around,3,0,edge)==1 && edge[0].left==1000+336+106 && edge[0].right==1000+368+106 &&
+          edge[0].top==200 && edge[0].bottom==536);
+    CHECK(mmx4_placement_edges(around,-3,0,edge)==1 && edge[0].left==1000-48-106 && edge[0].right==1000-16-106);
+    CHECK(mmx4_placement_edges(around,1,-1,edge)==2 && edge[1].top==200 && edge[1].bottom==232 &&
+          edge[1].left==around.left && edge[1].right==around.right);
+    CHECK(mmx4_placement_edges(around,0,1,edge)==1 && edge[0].top==504 && edge[0].bottom==536);
+    CHECK(mmx4_placement_prefetched(0,15) && mmx4_placement_prefetched(2,0));
+    CHECK(mmx4_placement_prefetched(3,23) && mmx4_placement_prefetched(3,30));
+    CHECK(mmx4_placement_prefetched(4,2) && mmx4_placement_prefetched(4,8));
+    CHECK(!mmx4_placement_prefetched(3,0) && !mmx4_placement_prefetched(3,6));   /* Controllers. */
+    CHECK(!mmx4_placement_prefetched(3,33) && !mmx4_placement_prefetched(4,19)); /* Generators. */
+    CHECK(!mmx4_placement_prefetched(5,24) && !mmx4_placement_prefetched(7,3));
     puts("mmx4_coop_views_test: PASS");
     return 0;
 }

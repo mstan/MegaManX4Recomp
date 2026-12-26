@@ -1360,13 +1360,10 @@ static unsigned eligible_regions(PSXPlacementRect regions[2]) {
         psx_mod_widescreen_x_margin(),regions);
 }
 static uint32_t placement_table(void) {
-    int stage=(int8_t)psx_mod_read_byte(MMX4_PLAY+12);
-    int section=(int8_t)psx_mod_read_byte(MMX4_PLAY+13);
-    if(stage<0 || stage>=15 || section<0 || section>1)return 0;
-    uint32_t table=psx_mod_read_word(0x800F43C8u+(unsigned)stage*8u+(unsigned)section*4u);
-    /* Native records have an eight-byte stride relative to their table.
-     * The table itself is only four-byte aligned (Sigma1: 800F848C). */
-    return (table&3u) || table<0x80010000u || table>=0x80200000u?0:table;
+    uint32_t pointer=mmx4_placement_table_pointer((int8_t)psx_mod_read_byte(MMX4_PLAY+12),
+        (int8_t)psx_mod_read_byte(MMX4_PLAY+13));
+    uint32_t table=pointer?psx_mod_read_word(pointer):0u;
+    return mmx4_placement_table_valid(table)?table:0u;
 }
 static int placement_index(uint32_t record,unsigned *index) {
     uint32_t table=psx_mod_read_word(state+4u);
@@ -1401,9 +1398,8 @@ static int placement_allocate(CPUState *cpu,uint32_t address) {
         psx_mod_read_byte(MMX4_PLAY+12)==4;
     if((psx_mod_read_byte(state+VISITS_OFFSET+index/8u)&(1u<<(index&7u))) ||
        (supplemental && (psx_mod_read_byte(record)&0x70u)) ||
-       (supplemental && !(category<3u ||
-            (category==4u && (psx_mod_read_byte(record+1u)==4u ||
-                             psx_mod_read_byte(record+1u)==8u)) || refight_portal || volcano_emitter))) {
+       (supplemental && !(mmx4_placement_prefetched(category,psx_mod_read_byte(record+1u)) ||
+            refight_portal || volcano_emitter))) {
         psx_mod_counter_add("mmx4.coop.split-respawn-suppressed",1);
         return mmx4_coop_finish(cpu,0);
     }
@@ -1431,19 +1427,29 @@ static int scan_players(CPUState *cpu,uint32_t address) {
             psx_mod_write_word(state+offset,0);
         psx_mod_write_word(state+4u,table);
     }
-    PSXPlacementRect regions[2];unsigned count=eligible_regions(regions);
+    PSXPlacementRect regions[2],edges[4];unsigned count=eligible_regions(regions),edge_count=0;
+    Mmx4CoopViewActor actors[2];mmx4_coop_split_actors(actors);
+    int owner=mmx4_coop_lifecycle_paired_door()?-1:mmx4_coop_lifecycle_script_owner();
+    for(unsigned seat=0;seat<2;++seat) {
+        if(!actors[seat].active || (owner>=0 && owner!=(int)seat))continue;
+        uint32_t shadow=state+16u+seat*CAMERA_BYTES;
+        int x=(int16_t)psx_mod_read_half(shadow+10),y=(int16_t)psx_mod_read_half(shadow+14);
+        edge_count+=mmx4_placement_edges(mmx4_placement_window(x,y,psx_mod_widescreen_x_margin()),
+            x-(int16_t)psx_mod_read_half(shadow+22),y-(int16_t)psx_mod_read_half(shadow+26),edges+edge_count);
+    }
     for(unsigned index=0;index<MMX4_COOP_PLACEMENTS && table+index*8u+8u<=0x80200000u;++index) {
         uint32_t record=table+index*8u;
         if(psx_mod_read_byte(record+3u)==255u)break;
-        int in_region=mmx4_coop_view_contains(regions,count,
-            (int16_t)psx_mod_read_half(record+4u),(int16_t)psx_mod_read_half(record+6u));
+        int px=(int16_t)psx_mod_read_half(record+4u),py=(int16_t)psx_mod_read_half(record+6u);
+        int in_region=mmx4_coop_view_contains(regions,count,px,py);
         uint32_t byte=state+VISITS_OFFSET+index/8u;unsigned mask=1u<<(index&7u);
         if(!in_region)psx_mod_write_byte(byte,psx_mod_read_byte(byte)&~mask);
         else if(psx_mod_read_byte(record)&1u)psx_mod_write_byte(byte,psx_mod_read_byte(byte)|mask);
+        else if(mmx4_coop_view_contains(edges,edge_count,px,py))
+            psx_mod_write_byte(byte,psx_mod_read_byte(byte)&~mask);
     }
     uint8_t canonical[CAMERA_BYTES];read_bytes(CAMERA,canonical,CAMERA_BYTES);
-    Mmx4CoopViewActor actors[2];mmx4_coop_split_actors(actors);
-    int owner=mmx4_coop_lifecycle_paired_door()?-1:mmx4_coop_lifecycle_script_owner();scanning=1;
+    scanning=1;
     uint32_t result=0;
     for(unsigned seat=0;seat<2;++seat) {
         if(!actors[seat].active || (owner>=0 && owner!=(int)seat))continue;
