@@ -66,6 +66,8 @@ starvation_dump.jsonl
 /*.json
 /*.bmp
 /*.png
+# RecompLauncher manifest, shipped at the top of every release
+!/recomplauncher.json
 
 # Python caches
 __pycache__/

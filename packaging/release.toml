@@ -36,6 +36,7 @@ allow_hd_textures = true
 start_here = "packaging/release/START_HERE.txt"
 files = [
   "README.md",
+  "recomplauncher.json",
   "LICENSE",
   "RELEASE_NOTES.md",
   "THIRD_PARTY_NOTICES.md",
