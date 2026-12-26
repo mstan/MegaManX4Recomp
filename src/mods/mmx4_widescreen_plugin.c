@@ -21,6 +21,8 @@ static uint32_t stamp_state;
 static int object_pending, object_screen, supplemental_scan;
 static uint32_t view_object_begin;
 static int view_object_pending,view_object_screen,view_supplemental_scan;
+/* Background layer the pending object's sprites are placed on; 0: foreground. */
+static unsigned object_layer,view_object_layer;
 int mmx4_widescreen_snapshot_ready(void) {
     return !supplemental_scan && !psx_mod_local_view_scope();
 }
@@ -36,16 +38,19 @@ int mmx4_widescreen_snapshot(Mmx4SnapshotIO *snapshot) {
         supplemental_scan=0;
         view_object_begin=0;
         view_object_pending=view_object_screen=view_supplemental_scan=0;
+        object_layer=view_object_layer=0;
     }
     return snapshot->ok;
 }
 void mmx4_widescreen_view_save(void) {
     view_object_begin=object_begin;view_object_pending=object_pending;
     view_object_screen=object_screen;view_supplemental_scan=supplemental_scan;
+    view_object_layer=object_layer;
 }
 void mmx4_widescreen_view_restore(void) {
     object_begin=view_object_begin;object_pending=view_object_pending;
     object_screen=view_object_screen;supplemental_scan=view_supplemental_scan;
+    object_layer=view_object_layer;
 }
 static const PSXCapcomBackground background = {0x8013e2f0u,0x8013bd50u,3u,8u,0x7900u,0};
 
@@ -124,6 +129,87 @@ static int scroll_mapping(unsigned mode, int x, int *value) {
     default: return 0;
     }
 }
+/* Mode5 has no scroll function: stage scripts move those layers. Returns how
+ * many quarter pixels the script moves the layer per camera pixel, or -1 when
+ * this scene has no known script. */
+static int scripted_rate(unsigned layer,int camera,int scroll,int offset) {
+    int section=(int8_t)psx_mod_read_byte(MMX4_PLAY+13u);
+    switch((int8_t)psx_mod_read_byte(MMX4_PLAY+12u)) {
+    case 1: /* Web Spider800D9008 and800D9138, which includes the boss area. */
+        if(section==1 && layer==1) {
+            int late=psx_capcom_floor_div(camera-0x960,2);
+            if(scroll==(int16_t)(camera+psx_capcom_floor_div(camera,2)+offset))return 6;
+            if(scroll==(int16_t)(late+psx_capcom_floor_div(late,2)+offset))return 3;
+        }
+        break;
+    case 2: if(layer==2)return 0; break; /* Frost Walrus's snow. */
+    case 7: return layer==1?2:1; /* Storm Owl800DA358, on top of a drift. */
+    case 8: { /* Slash Beast's train800D9330: the scenery passes by itself.
+               * Once the train stands (800D96C0), it scrolls with the view. */
+        const uint32_t script=0x80169cb8u;
+        return section==1 && psx_mod_read_byte(script) && psx_mod_read_byte(script+5u)==1u &&
+            psx_mod_read_byte(script+6u)==2u && psx_mod_read_byte(script+7u)?4:0;
+    }
+    case 10: if(layer==1)return 2; break; /* Space port800DA90C, with a drift. */
+    case 11: if(section==1 && layer==1)return 0; break; /* The Final Weapon. */
+    }
+    return -1;
+}
+/* Pixels of a scripted layer to show left of its native window. The layer must
+ * stand still while the wide view does, although the native camera still moves
+ * inside it: take back the part of the scroll that came from the camera's place
+ * in the wide view. In the middle of a room this is the centred native view,
+ * to the pixel that the camera's own fraction can add. */
+static int scripted_origin(int rate,unsigned layer,WsViewAnchor fg,int camera,int scroll) {
+    int centre=(fg.left+fg.right)/2,away=fg.left-centre;
+    int stage=(int8_t)psx_mod_read_byte(MMX4_PLAY+12u);
+    if(stage==11)return fg.left+fg.right; /* Its picture is cut off at the right. */
+    if(stage==1) { /* Whole-pixel formulas; repeat their rounding. */
+        int from=rate==6?camera:psx_capcom_floor_div(camera-0x960,2);
+        int to=rate==6?camera-away:psx_capcom_floor_div(camera-away-0x960,2);
+        return centre+from+psx_capcom_floor_div(from,2)-to-psx_capcom_floor_div(to,2);
+    }
+    /* Accumulated in16.16 from the camera's own16.16 steps. The small bias
+     * keeps the scripts' lost low bits from showing as one-pixel steps. */
+    int64_t fine=(int32_t)psx_mod_read_word(LAYERS+layer*0x54u+8u);
+    int64_t moved=((int64_t)away*65536+psx_mod_read_half(LAYERS+8u))*rate/4;
+    int64_t still=fine-moved+0x80;
+    int whole=(int)((still-(still&0xffff))/65536);
+    return centre+scroll-whole;
+}
+static int backdrop_column(const PSXCapcomTileMap *map,int column,int top,
+                           PSXCapcomTilePolicy policy) {
+    /* Whole rows only: a quake moves the view by less than one. */
+    for(int row=psx_capcom_floor_div(top+15,16);row*16+16<=top+240;++row) {
+        int x=column*16,y=row*16;unsigned mirror=0;uint16_t bank=0;
+        policy(map->layer,&x,&y,&mirror,&bank);
+        uint16_t tile=psx_capcom_map_tile(map,x,y);
+        if(!tile)return 0;
+        uint32_t desc=map->descriptors+(tile&0x3fffu)*4u;
+        if(!psx_capcom_ram_range(desc,4u) || psx_mod_read_byte(desc+3u)==255u)return 0;
+    }
+    return 1;
+}
+/* A backdrop drawn for a320px view can end inside a room that the wide view
+ * shows whole (Cyber Peacock's hexagons). That view never moves, so slide
+ * the backdrop until its own art fills it, if there is enough on the other
+ * side. Returns the pixels to add to the left of the native window. */
+static int backdrop_fit(const PSXCapcomTileMap *map,int left,int width,int top,
+                        PSXCapcomTilePolicy policy) {
+    int first=psx_capcom_floor_div(left,16),last=psx_capcom_floor_div(left+width-1,16);
+    int solid_first=backdrop_column(map,first,top,policy);
+    if(solid_first==backdrop_column(map,last,top,policy))return 0;
+    int step=solid_first?-1:1,column=solid_first?last:first;
+    while(column!=(solid_first?first:last) && !backdrop_column(map,column,top,policy))column+=step;
+    int shift=solid_first?(column+1)*16-(left+width):column*16-left;
+    int from=psx_capcom_floor_div(left+shift,16),to=psx_capcom_floor_div(left+shift+width-1,16);
+    for(int i=from;i<=to;++i)if(!backdrop_column(map,i,top,policy))return 0;
+    return -shift;
+}
+/* Screens of the current layer that the game filled one panorama length earlier
+ * than its present wrap range says; bit n is screen earlier_base+n. */
+static int earlier_base;
+static unsigned earlier_screens;
 static void background_tile_policy(unsigned layer,int *x,int *y,
                                    unsigned *mirror_x,uint16_t *bank) {
     (void)y;(void)mirror_x;(void)bank;
@@ -139,7 +225,41 @@ static void background_tile_policy(unsigned layer,int *x,int *y,
      * foreground edges and physical camera/terrain coordinates unchanged. */
     int start=(int)first*256,period=(int)(last-first+1)*256;
     int column=(*x-start)%period;if(column<0)column+=period;
+    unsigned screen=(unsigned)(psx_capcom_floor_div(*x,256)-earlier_base);
     *x=start+column;
+    if(screen<32u && (earlier_screens>>screen&1u))*x-=period;
+}
+/* Slash Beast's train leaves its tunnel by sliding the wrap range one screen
+ * at a time (800D9B48). The game wraps a column once, when it enters the
+ * native view, and keeps it in the tile ring; asking the present range again
+ * put the open country beside a tunnel the game was still showing. It depends
+ * on where the panorama is when the change starts. Let the ring decide. */
+static void find_earlier_screens(const PSXCapcomTileMap *map,int scroll,int top) {
+    enum { ROWS=15 };
+    earlier_screens=0;
+    if(map->left_screen>map->right_screen || map->right_screen>=map->width ||
+       (!map->left_screen && map->right_screen+1u==map->width))return;
+    int period=(int)(map->right_screen-map->left_screen+1u)*256;
+    int from=scroll-128,to=scroll+319; /* Columns the game has filled for sure. */
+    int base=psx_capcom_floor_div(from,256),row=psx_capcom_floor_div(top,16);
+    unsigned found=0;
+    PSXCapcomTileMap whole=*map;whole.left_screen=0;
+    earlier_base=base;
+    for(int screen=base;screen*256<=to;++screen) {
+        int low=screen*256>from?screen*256:from,high=screen*256+255<to?screen*256+255:to;
+        int live=(low+high)/2,x=live,y=0,now=0,before=0;unsigned mirror=0;uint16_t bank=0;
+        background_tile_policy(map->layer,&x,&y,&mirror,&bank);
+        if(x<period)continue;
+        for(int i=0;i<ROWS;++i) {
+            int line=(row+i)*16;
+            uint16_t tile=psx_mod_read_half(0x801441c8u+map->layer*0x800u+
+                ((unsigned)(row+i)&31u)*64u+((unsigned)psx_capcom_floor_div(live,16)&31u)*2u);
+            now+=tile==psx_capcom_map_tile(map,x,line);
+            before+=tile==psx_capcom_map_tile(&whole,x-period,line);
+        }
+        if(before>now && before>=ROWS-2)found|=1u<<(screen-base);
+    }
+    earlier_screens=found;
 }
 static void mmx4_bg_begin(CPUState *cpu, uint32_t address) {
     (void)address;
@@ -164,7 +284,20 @@ static void mmx4_bg_begin(CPUState *cpu, uint32_t address) {
             (int8_t)psx_mod_read_byte(LAYERS+0x45u):0;
         int minimum=first_door?0:(int16_t)psx_mod_read_half(LAYERS+0x1Eu);
         int maximum=(int16_t)psx_mod_read_half(LAYERS+0x1Cu);
-        gpu_ws_set_view_bounds_override(first_door || shake,minimum+shake,maximum+shake);
+        int stage=(int8_t)psx_mod_read_byte(MMX4_PLAY+12u),section=(int8_t)psx_mod_read_byte(MMX4_PLAY+13u);
+        /* Split Mushroom's stairways are three320px pictures of a turning
+         * tower, not a wider room: keep the native view, in the centre. */
+        int stairs=stage==3 && psx_mod_read_byte(LAYERS+4u)==2u && psx_mod_read_byte(LAYERS+0x58u)==5u;
+        /* The last Sigma room is1040..1472. The game holds the camera at1104
+         * between his forms and leaves the limit open to the next room's art
+         * until he appears; the room itself never changes. */
+        int last_room=stage==12 && section==1 && minimum>=1040 &&
+            ((minimum==1056 && maximum==1728) || (maximum<=1152 &&
+              (int16_t)psx_mod_read_half(LAYERS+14u)>=384));
+        if(stairs)minimum=maximum=(int16_t)psx_mod_read_half(LAYERS+10u)-shake;
+        if(last_room) { minimum=1040;maximum=1152; }
+        gpu_ws_set_view_bounds_override(first_door || shake || stairs || last_room,
+                                        minimum+shake,maximum+shake);
     }
     gpu_ws_bg2d_begin_view_layer(cpu->gpr[4],psx_mod_read_word(0x1f800108u),6u);
 #if PSX_EXECUTION_ENHANCED
@@ -203,19 +336,33 @@ static void mmx4_bg_end(CPUState *cpu, uint32_t address) {
     }
     uint32_t b=LAYERS+layer*0x54u;
     int sx=(int16_t)psx_mod_read_half(b+10),sy=(int16_t)psx_mod_read_half(b+14);
-    if (layer) {
-        WsViewAnchor fg; int camera=(int16_t)psx_mod_read_half(LAYERS+10),now,left;
-        unsigned mode=psx_mod_read_byte(b+4);
-        if (gpu_ws_bg2d_get_view(0,&fg) && scroll_mapping(mode,camera,&now) &&
-            sx==(int16_t)(now+(int16_t)psx_mod_read_half(b+0x40)) &&
-            scroll_mapping(mode,camera-fg.left,&left))
-            view=psx_capcom_scroll_view(fg,now,left);
-    }
-    if(mmx4_coop_split_views() && view.left<=0 && view.right<=0)view.right=16;
     unsigned width=psx_mod_read_byte(0x80172224u),stride=psx_mod_read_half(0x8013bd48u);
     PSXCapcomTileMap map={psx_mod_read_word(0x1f800004u),psx_mod_read_word(0x1f800008u),
         psx_mod_read_word(0x1f80000cu),width,width?stride/width:0,stride,layer,
         psx_mod_read_byte(b+0x4du),psx_mod_read_byte(b+0x4eu)};
+    WsViewAnchor fg;
+    earlier_screens=0;
+    if (layer && gpu_ws_bg2d_get_view(0,&fg)) {
+        if (!mmx4_coop_split_views() && map.height)find_earlier_screens(&map,sx,sy);
+        int camera=(int16_t)psx_mod_read_half(LAYERS+10),now,left,origin=0,known=0,rate;
+        int offset=(int16_t)psx_mod_read_half(b+0x40);
+        unsigned mode=psx_mod_read_byte(b+4);
+        if (scroll_mapping(mode,camera,&now) && sx==(int16_t)(now+offset) &&
+            scroll_mapping(mode,camera-fg.left,&left)) { origin=now-left;known=1; }
+        else if (mode==5u && (rate=scripted_rate(layer,camera,sx,offset))>=0) {
+            origin=scripted_origin(rate,layer,fg,camera,sx);known=1;
+        }
+        if (known) {
+            if (fg.pad_left+fg.pad_right>0 && map.height &&
+                psx_mod_read_half(LAYERS+0x28u)==psx_mod_read_half(LAYERS+0x2Au))
+                origin+=backdrop_fit(&map,sx-origin,gpu_ws_bg2d_get_view(0,&fg)+fg.left+fg.right,
+                                     sy,background_tile_policy);
+            view=psx_capcom_scroll_view(fg,origin,0);
+        }
+        if (!mmx4_coop_split_views())gpu_ws_bg2d_set_layer_view(layer,&view);
+    }
+    if(mmx4_coop_split_views() && view.left<=0 && view.right<=0)view.right=16;
+    if(earlier_screens)map.left_screen=0; /* The policy keeps to the range. */
     PSXCapcomBackground live=background;
     if(stamp_state && psx_mod_read_word(stamp_state))live.tile_override=stamped_tile;
     int packets=psx_capcom_background_render(&live,arena,psx_mod_read_word(0x1f800000u),
@@ -226,7 +373,8 @@ static void mmx4_bg_end(CPUState *cpu, uint32_t address) {
 static void finish_objects(uint32_t end) {
     if (object_pending && end>=object_begin && end-object_begin<=1000u*40u) {
         for (uint32_t p=object_begin;p<end;p+=40u) {
-            psx_mod_tag_world_primitive(p,!object_screen);
+            if (object_layer) psx_mod_tag_world_primitive_layer(p,object_layer);
+            else psx_mod_tag_world_primitive(p,!object_screen);
             if (object_screen) gpu_ws_tag_hud_prim(p,0);
         }
     }
@@ -235,7 +383,9 @@ static void finish_objects(uint32_t end) {
 static void mmx4_object_begin(CPUState *cpu, uint32_t address) {
     uint32_t packet=psx_mod_read_word(0x1f800100u);finish_objects(packet);
     unsigned selector=address==0x80024334u?0x14u:0x37u;
-    object_screen=(int8_t)psx_mod_read_byte(cpu->gpr[4]+selector)<0;
+    int layer=(int8_t)psx_mod_read_byte(cpu->gpr[4]+selector);
+    object_screen=layer<0;
+    object_layer=layer>0 && layer<3 && !mmx4_coop_split_views()?(unsigned)layer:0u;
     object_begin=packet;object_pending=1;
 }
 static void mmx4_object_end(CPUState *cpu, uint32_t address) {

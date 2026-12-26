@@ -30,7 +30,12 @@ int mmx4_coop_lifecycle_script_owner(void){return -1;}
 int mmx4_coop_split_camera_copy(unsigned seat,uint8_t camera[0xFC]){(void)seat;(void)camera;return 0;}
 int psx_mod_local_view_scope(void){return (int)local;}
 int32_t psx_mod_widescreen_x_margin(void){return 0;}
-int gpu_ws_bg2d_get_view(unsigned layer,WsViewAnchor *view){(void)layer;(void)view;return 0;}
+static int wide;
+static WsViewAnchor layer_view[3];
+static unsigned tagged_layer=99;
+int gpu_ws_bg2d_get_view(unsigned layer,WsViewAnchor *view){(void)layer;if(!wide)return 0;*view=sampled_view;return 320;}
+void gpu_ws_bg2d_set_layer_view(unsigned layer,const WsViewAnchor *view){layer_view[layer]=*view;}
+void psx_mod_tag_world_primitive_layer(uint32_t p,unsigned layer){(void)p;tagged_layer=layer;}
 void gpu_ws_bg2d_begin_view_layer(unsigned l,uint32_t p,unsigned m){
     (void)p;(void)m;
     if(!l)sampled_view=ws_view_anchor(53,(int16_t)psx_mod_read_half(0x801419BAu),
@@ -43,7 +48,8 @@ void gpu_ws_bg2d_set_parent_links(int enabled){(void)enabled;}
 void gpu_ws_set_view_anchor(uint32_t a,uint32_t b,uint32_t c,uint32_t d){(void)a;(void)b;(void)c;(void)d;}
 void gpu_ws_bg2d_configure(uint32_t a,uint32_t b,uint32_t c,uint32_t d,uint32_t e,uint32_t f,uint32_t g,uint32_t h){(void)a;(void)b;(void)c;(void)d;(void)e;(void)f;(void)g;(void)h;}
 void gpu_ws_tag_hud_prim(uint32_t p,int a){(void)p;(void)a;}
-void psx_mod_tag_world_primitive(uint32_t p,int w){(void)p;(void)w;}
+static unsigned tagged_layer;
+void psx_mod_tag_world_primitive(uint32_t p,int w){(void)p;(void)w;tagged_layer=0;}
 uint32_t psx_mod_alloc_gpu_dma_memory(uint32_t n,uint32_t a){(void)n;(void)a;return 0x01000000u;}
 uint32_t psx_mod_memory_alloc(uint32_t n,uint32_t a){static uint32_t next=0x801E0000u;uint32_t p=next;(void)a;next+=(n+15u)&~15u;return p;}
 int psx_mod_register_activation_plugin(const char *id,PSXModActivationCallback fn){(void)id;(void)fn;return 1;}
@@ -113,8 +119,169 @@ static void tile_stamps(void){
     mmx4_placement_reset(&cpu,0);stamp_state=0;placement_state=0;split=1;
     psx_mod_write_byte(MMX4_PLAY+12u,0);psx_mod_write_byte(MMX4_PLAY+13u,0);
 }
+static void set_word(unsigned layer,int32_t fixed){psx_mod_write_word(LAYERS+layer*0x54u+8u,(uint32_t)fixed);}
+static int32_t get_word(unsigned layer){return (int32_t)psx_mod_read_word(LAYERS+layer*0x54u+8u);}
+/* Layer pixel shown at the left edge of the wide view, padding excluded. */
+static int wide_left(unsigned layer){
+    CPUState cpu={0};mmx4_bg_begin(&cpu,0x80026AA0u);
+    cpu.gpr[4]=layer;mmx4_bg_end(&cpu,0x80026894u);
+    WsViewAnchor v=layer_view[layer];
+    return (get_word(layer)>>16)-(v.shift+53-v.pad_left);
+}
+/* The stage scripts' own arithmetic, for one camera step in 16.16. */
+static int32_t half_step(int32_t step){return step/2;}
+static void scripted_layers(void){
+    enum {MIN=1000,MAX=1700}; /* The wide view stands still in 1000..1053 and 1647..1700. */
+    static const struct {int stage,section,layer,quarters;} scenes[]={
+        {1,1,1,6},{1,1,1,3},{2,0,2,0},{7,0,1,2},{7,0,2,1},{7,1,1,2},{7,1,2,1},
+        {8,0,1,0},{8,1,1,0},{8,1,2,0},{8,1,1,4},{8,1,2,4},{10,0,1,2},{11,1,1,0}};
+    split=0;wide=1;
+    psx_mod_write_half(LAYERS+0x1C,MAX);psx_mod_write_half(LAYERS+0x1E,MIN);
+    for(unsigned n=0;n<sizeof scenes/sizeof scenes[0];++n) {
+        unsigned layer=(unsigned)scenes[n].layer;int stage=scenes[n].stage,q=scenes[n].quarters;
+        uint32_t record=LAYERS+layer*0x54u;
+        psx_mod_write_byte(MMX4_PLAY+12,(uint8_t)stage);psx_mod_write_byte(MMX4_PLAY+13,(uint8_t)scenes[n].section);
+        psx_mod_write_byte(record+4,5);psx_mod_write_half(record+0x40,q==6?0x28:0xB60);
+        for(unsigned i=0;i<8;++i)psx_mod_write_byte(0x80169cb8u+i,stage==8&&q==4?(uint8_t)"\1\2\0\0\0\1\2\1"[i]:0);
+        int32_t camera=MIN*65536;set_word(0,camera);set_word(layer,3000*65536+((-53*q*16384)&0xffff)); /* The view starts on a whole pixel. */
+        int before=0,middle=0,seen=0;
+        /* There and back, by steps that leave a fraction in every word. */
+        for(int back=0;back<2;++back)for(;;) {
+            int whole=camera>>16;
+            if(stage==1) {
+                int late=(whole-0x960)>>1;
+                psx_mod_write_half(record+10,(uint16_t)(q==6?whole+(whole>>1)+0x28:late+(late>>1)+0xB60));
+            }
+            int left=wide_left(layer);
+            int zone=whole-MIN<=53?1:MAX-whole<=53?2:0;
+            if(zone) {if(seen==zone)CHECK(left==before);before=left;}
+            if(whole==1350 && !back)middle=left;
+            if(whole==1354 && !back && zone==0) {
+                int moved=left-middle;CHECK(moved>=q-1 && moved<=q+1);
+            }
+            seen=zone;
+            if(stage==11)CHECK(layer_view[layer].shift==53);
+            int32_t step=back?-93457:93457;
+            if(camera+step<MIN*65536 || camera+step>MAX*65536)break;
+            camera+=step;set_word(0,camera);
+            if(stage!=1)set_word(layer,get_word(layer)+(q==4?step:q==2?half_step(step):q==1?half_step(half_step(step)):0));
+        }
+    }
+    /* A layer whose script is not known keeps the foreground's view. */
+    psx_mod_write_byte(MMX4_PLAY+12,15);set_word(0,MIN*65536);wide_left(1);
+    CHECK(layer_view[1].shift==sampled_view.shift);
+    /* Sprites follow the layer they are placed on; screen objects do not. */
+    CPUState cpu={0};const uint32_t object=0x80120000u;cpu.gpr[4]=object;
+    for(int layer=-1;layer<3;++layer)for(int late=0;late<2;++late) {
+        psx_mod_write_byte(object+(late?0x37u:0x14u),(uint8_t)layer);
+        psx_mod_write_word(0x1f800100u,0x80130000u);mmx4_object_begin(&cpu,late?0x80024920u:0x80024334u);
+        psx_mod_write_word(0x1f800100u,0x80130028u);tagged_layer=99;mmx4_object_end(&cpu,0);
+        CHECK(tagged_layer==(layer>0?(unsigned)layer:0u));
+    }
+    split=1;psx_mod_write_byte(object+0x14u,2);psx_mod_write_word(0x1f800100u,0x80130000u);
+    mmx4_object_begin(&cpu,0x80024334u);psx_mod_write_word(0x1f800100u,0x80130028u);
+    mmx4_object_end(&cpu,0);CHECK(tagged_layer==0);
+    split=0;
+    /* Stairways: the native view in the centre, wherever the camera is. */
+    psx_mod_write_byte(MMX4_PLAY+12,3);psx_mod_write_byte(MMX4_PLAY+13,0);cpu.gpr[4]=0;
+    psx_mod_write_byte(LAYERS+4,2);psx_mod_write_byte(LAYERS+0x58,5);
+    for(int x=MIN;x<=MAX;x+=50) {
+        set_word(0,x*65536);mmx4_bg_begin(&cpu,0);
+        CHECK(sampled_view.shift==0 && sampled_view.pad_left==53 && sampled_view.pad_right==53);
+    }
+    psx_mod_write_byte(LAYERS+4,1);mmx4_bg_begin(&cpu,0);CHECK(!bounds_enabled);
+    /* Last Sigma room: one steady room through every camera limit he sets. */
+    static const int limits[][2]={{1056,1728},{1040,1152},{1104,1104},{1104,1152}};
+    psx_mod_write_byte(MMX4_PLAY+12,12);psx_mod_write_byte(MMX4_PLAY+13,1);
+    psx_mod_write_half(LAYERS+14,512);set_word(0,1104*65536);
+    for(unsigned i=0;i<4;++i) {
+        psx_mod_write_half(LAYERS+0x1E,(uint16_t)limits[i][0]);psx_mod_write_half(LAYERS+0x1C,(uint16_t)limits[i][1]);
+        mmx4_bg_begin(&cpu,0);
+        CHECK(sampled_view.left==58 && sampled_view.right==48 && !sampled_view.pad_left);
+    }
+    psx_mod_write_half(LAYERS+14,256);psx_mod_write_half(LAYERS+0x1E,1056);psx_mod_write_half(LAYERS+0x1C,1088);
+    mmx4_bg_begin(&cpu,0);CHECK(!bounds_enabled); /* The room above him. */
+    psx_mod_write_half(LAYERS+14,0);
+    wide=0;split=1;
+}
+/* Cyber Peacock: a400px room whose rear layer ends at768. The whole view must
+ * be covered by its art, without moving while the camera does. */
+static void room_backdrop(void){
+    const uint32_t map=0x80100000u,blocks=0x80101000u,descriptors=0x80104000u,rear=LAYERS+2*0x54u;
+    split=0;wide=1;
+    psx_mod_write_word(0x1F800004u,map);psx_mod_write_word(0x1F800008u,blocks);
+    psx_mod_write_word(0x1F80000Cu,descriptors);psx_mod_write_word(0x1F800108u,0x80103000u);
+    psx_mod_write_byte(0x80172224u,6);psx_mod_write_half(0x8013BD48u,6);
+    for(unsigned i=0;i<18;++i)psx_mod_write_byte(map+i,i==13||i==14);
+    for(unsigned i=0;i<256;++i)psx_mod_write_half(blocks+512u+i*2,1);
+    psx_mod_write_word(descriptors+4,0x00010000u);
+    psx_mod_write_byte(MMX4_PLAY+12,6);psx_mod_write_byte(MMX4_PLAY+13,1);
+    psx_mod_write_half(LAYERS+0x1E,992);psx_mod_write_half(LAYERS+0x1C,1072);
+    psx_mod_write_byte(rear+4,3);psx_mod_write_half(rear+0x40,192);
+    psx_mod_write_byte(rear+0x4D,0);psx_mod_write_byte(rear+0x4E,5);
+    for(int x=992;x<=1072;++x) {
+        set_word(0,x*65536);set_word(2,(x/4+192)*65536);
+        CHECK(wide_left(2)==368 && layer_view[2].pad_left==13);
+    }
+    /* Not enough art on the other side, or a view that scrolls: unchanged. */
+    psx_mod_write_byte(map+13,0);CHECK(wide_left(2)==440);psx_mod_write_byte(map+13,1);
+    psx_mod_write_half(LAYERS+0x28,500);CHECK(wide_left(2)==440);psx_mod_write_half(LAYERS+0x28,0);
+    psx_mod_write_byte(map+15,1);CHECK(wide_left(2)==440);
+    memset(&memory[LAYERS&0x1FFFFFFu],0,0xFC);
+    psx_mod_write_byte(MMX4_PLAY+12,0);psx_mod_write_byte(MMX4_PLAY+13,0);
+    wide=0;split=1;tiles=0;
+}
+/* The train's wrap range (800D9B48) slides by one screen each time a new screen
+ * reaches native pixel335. Fill the tile ring as the game does, a column at a
+ * time, and compare every wide column with what the game showed there. */
+static void sliding_range(void){
+    enum {WIDTH=40};
+    const uint32_t map=0x80100000u,blocks=0x80150000u,descriptors=0x80104000u,layer=LAYERS+0x54u,ring=0x801449c8u;
+    split=0;wide=1;
+    psx_mod_write_word(0x1F800004u,map);psx_mod_write_word(0x1F800008u,blocks);
+    psx_mod_write_word(0x1F80000Cu,descriptors);psx_mod_write_word(0x1F800108u,0x80103000u);
+    psx_mod_write_byte(0x80172224u,WIDTH);psx_mod_write_half(0x8013BD48u,WIDTH);
+    for(unsigned i=0;i<WIDTH;++i) { /* One descriptor, so one texel, per screen. */
+        psx_mod_write_byte(map+WIDTH+i,(uint8_t)(i+1));
+        for(unsigned t=0;t<256;++t)psx_mod_write_half(blocks+(i+1)*512u+t*2,(uint16_t)(i+1));
+        psx_mod_write_word(descriptors+(i+1)*4,((i&15u)<<20)|((i>>4)<<16));
+    }
+    psx_mod_write_byte(MMX4_PLAY+12,8);psx_mod_write_byte(MMX4_PLAY+13,1);psx_mod_write_byte(layer+4,5);
+    psx_mod_write_half(LAYERS+0x1E,0);psx_mod_write_half(LAYERS+0x1C,5000);set_word(0,1000*65536);
+    for(int begin=9;begin<=14;++begin) {
+        int first=2,last=13,x=8*256,edge=(x+335)>>8,sliding=0,wrapped=0;uint8_t shown[32];
+        for(int c=x/16;c<x/16+32;++c)shown[c&31]=(uint8_t)(c/16);
+        for(int frame=0;frame<900;++frame,x+=8) {
+            int now=(x+335)>>8;
+            if(now!=edge) {
+                if(sliding && last<29) {++first;++last;}
+                if(now==begin)sliding=1;
+                edge=now;
+            }
+            if(x>=(last+1)*256){x=first*256+x-(last+1)*256;edge=(x+335)>>8;}
+            int screen=(x+335)>>8;if(screen>last){screen=screen-last-1+first;++wrapped;}
+            int column=((x+335)>>4)&31;shown[column]=(uint8_t)screen;
+            for(unsigned r=0;r<32;++r)psx_mod_write_half(ring+r*64u+(unsigned)column*2u,(uint16_t)(screen+1));
+            if(frame<64)continue; /* The ring now holds this run's columns. */
+            set_word(1,x*65536);psx_mod_write_byte(layer+0x4D,(uint8_t)first);psx_mod_write_byte(layer+0x4E,(uint8_t)last);
+            CPUState cpu={0};mmx4_bg_begin(&cpu,0);cpu.gpr[4]=1;mmx4_bg_end(&cpu,0);
+            uint32_t p=arena+PSX_CAPCOM_BG_LAYER_BYTES;
+            /* Four columns left of the view, then the native ones. */
+            for(int c=0;c<4+20;++c,p+=32u) {
+                unsigned uv=psx_mod_read_word(p+12u),drawn=((uv>>12)&15u)|((uv>>4)&15u)<<4;
+                CHECK(drawn==shown[(unsigned)(x/16-4+c)&31u]);
+            }
+        }
+        CHECK(wrapped>0);
+    }
+    memset(&memory[LAYERS&0x1FFFFFFu],0,0xFC);
+    psx_mod_write_byte(MMX4_PLAY+12,0);psx_mod_write_byte(MMX4_PLAY+13,0);
+    wide=0;split=1;tiles=0;
+}
 int main(void){
     tile_stamps();
+    arena=0x01000000u;sliding_range();
+    scripted_layers();room_backdrop();
     boss_placements();
     CHECK(!native_coop_menu());menu_personal=1;CHECK(native_coop_menu());
     menu_personal=0;menu_shared=1;CHECK(native_coop_menu());menu_shared=0;
