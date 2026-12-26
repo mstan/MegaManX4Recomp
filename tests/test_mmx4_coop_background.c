@@ -249,7 +249,8 @@ static void sliding_range(void){
     psx_mod_write_byte(MMX4_PLAY+12,8);psx_mod_write_byte(MMX4_PLAY+13,1);psx_mod_write_byte(layer+4,5);
     psx_mod_write_half(LAYERS+0x1E,0);psx_mod_write_half(LAYERS+0x1C,5000);set_word(0,1000*65536);
     for(int begin=9;begin<=14;++begin) {
-        int first=2,last=13,x=8*256,edge=(x+335)>>8,sliding=0,wrapped=0;uint8_t shown[32];
+        int foreseen=0;
+        int first=2,last=13,x=8*256,edge=(x+335)>>8,sliding=0,wrapped=0;uint8_t shown[32],early[32]={0};
         for(int c=x/16;c<x/16+32;++c)shown[c&31]=(uint8_t)(c/16);
         for(int frame=0;frame<900;++frame,x+=8) {
             int now=(x+335)>>8;
@@ -261,6 +262,8 @@ static void sliding_range(void){
             if(x>=(last+1)*256){x=first*256+x-(last+1)*256;edge=(x+335)>>8;}
             int screen=(x+335)>>8;if(screen>last){screen=screen-last-1+first;++wrapped;}
             int column=((x+335)>>4)&31;shown[column]=(uint8_t)screen;
+            /* The wide view showed this column before the game filled it. */
+            if(early[column]){CHECK(early[column]==screen);early[column]=0;++foreseen;}
             for(unsigned r=0;r<32;++r)psx_mod_write_half(ring+r*64u+(unsigned)column*2u,(uint16_t)(screen+1));
             /* The game also refills the column just left of its view, with the
              * present range. Nobody sees that in 4:3; the wide view must keep
@@ -269,18 +272,25 @@ static void sliding_range(void){
             for(unsigned r=0;r<32;++r)psx_mod_write_half(ring+r*64u+((unsigned)(x-16)>>4&31u)*2u,(uint16_t)(behind+1));
             if(frame<64)continue; /* The ring now holds this run's columns. */
             set_word(1,x*65536);psx_mod_write_byte(layer+0x4D,(uint8_t)first);psx_mod_write_byte(layer+0x4E,(uint8_t)last);
+            psx_mod_write_byte(0x801721E7u,(uint8_t)sliding);psx_mod_write_byte(0x80169CD5u,sliding?last<29?1:0xFF:2);
             CPUState cpu={0};mmx4_bg_begin(&cpu,0);cpu.gpr[4]=1;mmx4_bg_end(&cpu,0);
             uint32_t p=arena+PSX_CAPCOM_BG_LAYER_BYTES;
             /* Four columns left of the view, then the native ones. */
-            for(int c=0;c<4+20;++c,p+=32u) {
+            for(int c=0;c<4+20+3;++c,p+=32u) {
                 unsigned uv=psx_mod_read_word(p+12u),drawn=((uv>>12)&15u)|((uv>>4)&15u)<<4;
-                CHECK(drawn==shown[(unsigned)(x/16-4+c)&31u]);
+                int at=x/16-4+c;
+                if(at>(x+335)/16) {
+                    /* Not foreseeable: the panorama's own jump, or a slide
+                     * that has not been triggered yet. */
+                    if(!early[at&31] && at*16<(last+1)*256+(sliding && last<29)*256)early[at&31]=(uint8_t)drawn;
+                } else CHECK(drawn==shown[(unsigned)at&31u]);
             }
         }
-        CHECK(wrapped>0);
+        CHECK(wrapped>0 && foreseen>100);
     }
     memset(&memory[LAYERS&0x1FFFFFFu],0,0xFC);
     psx_mod_write_byte(MMX4_PLAY+12,0);psx_mod_write_byte(MMX4_PLAY+13,0);
+    psx_mod_write_byte(0x801721E7u,0);psx_mod_write_byte(0x80169CD5u,0);
     wide=0;split=1;tiles=0;
 }
 int main(void){

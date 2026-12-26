@@ -210,6 +210,7 @@ static int backdrop_fit(const PSXCapcomTileMap *map,int left,int width,int top,
  * than its present wrap range says; bit n is screen earlier_base+n. */
 static int earlier_base;
 static unsigned earlier_screens;
+static int arriving_screen; /* About to join the wrap range; 0 if none. */
 static void background_tile_policy(unsigned layer,int *x,int *y,
                                    unsigned *mirror_x,uint16_t *bank) {
     (void)y;(void)mirror_x;(void)bank;
@@ -225,6 +226,7 @@ static void background_tile_policy(unsigned layer,int *x,int *y,
      * foreground edges and physical camera/terrain coordinates unchanged. */
     int start=(int)first*256,period=(int)(last-first+1)*256;
     int column=(*x-start)%period;if(column<0)column+=period;
+    if(arriving_screen && psx_capcom_floor_div(*x,256)==arriving_screen)return;
     unsigned screen=(unsigned)(psx_capcom_floor_div(*x,256)-earlier_base);
     *x=start+column;
     if(screen<32u && (earlier_screens>>screen&1u))*x-=period;
@@ -287,6 +289,16 @@ static void find_earlier_screens(const PSXCapcomTileMap *map,int scroll,int top)
         if(seen->known&seen->earlier&bit)found|=1u<<(screen-base);
     }
     earlier_screens=found;
+}
+/* That script (state1 of its object at80169CB8) slides the range as x+335
+ * enters a new screen. While that edge is still in the last allowed screen the
+ * next one will join the range in time and be shown as itself, but the wide
+ * view reaches it first. */
+static int find_arriving_screen(const PSXCapcomTileMap *map,int scroll) {
+    if(map->layer!=1 || psx_mod_read_byte(MMX4_PLAY+12u)!=8 || psx_mod_read_byte(MMX4_PLAY+13u)!=1 ||
+       !psx_mod_read_byte(0x801721E7u) || psx_mod_read_byte(0x80169CD5u)!=1)return 0;
+    int last=(int)map->right_screen;
+    return last+1<(int)map->width && psx_capcom_floor_div(scroll+335,256)==last?last+1:0;
 }
 static void mmx4_bg_begin(CPUState *cpu, uint32_t address) {
     (void)address;
@@ -368,9 +380,12 @@ static void mmx4_bg_end(CPUState *cpu, uint32_t address) {
         psx_mod_read_word(0x1f80000cu),width,width?stride/width:0,stride,layer,
         psx_mod_read_byte(b+0x4du),psx_mod_read_byte(b+0x4eu)};
     WsViewAnchor fg;
-    earlier_screens=0;
+    earlier_screens=0;arriving_screen=0;
     if (layer && gpu_ws_bg2d_get_view(0,&fg)) {
-        if (!mmx4_coop_split_views() && map.height)find_earlier_screens(&map,sx,sy);
+        if (!mmx4_coop_split_views() && map.height) {
+            find_earlier_screens(&map,sx,sy);
+            arriving_screen=find_arriving_screen(&map,sx);
+        }
         int camera=(int16_t)psx_mod_read_half(LAYERS+10),now,left,origin=0,known=0,rate;
         int offset=(int16_t)psx_mod_read_half(b+0x40);
         unsigned mode=psx_mod_read_byte(b+4);
@@ -390,6 +405,7 @@ static void mmx4_bg_end(CPUState *cpu, uint32_t address) {
     }
     if(mmx4_coop_split_views() && view.left<=0 && view.right<=0)view.right=16;
     if(earlier_screens)map.left_screen=0; /* The policy keeps to the range. */
+    if(arriving_screen)map.right_screen=(unsigned)arriving_screen;
     PSXCapcomBackground live=background;
     if(stamp_state && psx_mod_read_word(stamp_state))live.tile_override=stamped_tile;
     int packets=psx_capcom_background_render(&live,arena,psx_mod_read_word(0x1f800000u),
