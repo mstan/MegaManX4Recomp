@@ -233,21 +233,42 @@ static void background_tile_policy(unsigned layer,int *x,int *y,
  * at a time (800D9B48). The game wraps a column once, when it enters the
  * native view, and keeps it in the tile ring; asking the present range again
  * put the open country beside a tunnel the game was still showing. It depends
- * on where the panorama is when the change starts. Let the ring decide. */
+ * on where the panorama is when the change starts. Let the ring decide. The
+ * game refills the columns at x-16 and x+336 every frame (800272D0/800272E4),
+ * so the ring speaks only for the native view; a screen that has left it for
+ * the wide view's left side keeps the answer it had there. */
+typedef struct { uint32_t map;int scroll,period;unsigned known,earlier; } PanoramaMemory;
+static PanoramaMemory panorama[3]; /* Bit n is a screen with number n modulo 32. */
 static void find_earlier_screens(const PSXCapcomTileMap *map,int scroll,int top) {
     enum { ROWS=15 };
+    PanoramaMemory *seen=&panorama[map->layer];
     earlier_screens=0;
     if(map->left_screen>map->right_screen || map->right_screen>=map->width ||
-       (!map->left_screen && map->right_screen+1u==map->width))return;
+       (!map->left_screen && map->right_screen+1u==map->width)) { seen->known=0;return; }
     int period=(int)(map->right_screen-map->left_screen+1u)*256;
-    int from=scroll-128,to=scroll+319; /* Columns the game has filled for sure. */
-    int base=psx_capcom_floor_div(from,256),row=psx_capcom_floor_div(top,16);
-    unsigned found=0;
+    int moved=scroll-seen->scroll;
+    if(seen->map!=map->map || seen->period!=period)seen->known=0;
+    else if(moved<=-256 || moved>=256) {
+        /* The game's own wrap (800274C0) only renumbers the same screens. */
+        unsigned turn=(unsigned)(period>>8)&31u,back=(32u-turn)&31u;
+        if(moved+period>-256 && moved+period<256);
+        else if(moved-period>-256 && moved-period<256) { unsigned t=turn;turn=back;back=t; }
+        else seen->known=0;
+        seen->known=seen->known>>turn|seen->known<<back;
+        seen->earlier=seen->earlier>>turn|seen->earlier<<back;
+    }
+    seen->map=map->map;seen->period=period;seen->scroll=scroll;
+    int from=psx_capcom_floor_div(scroll,16)*16,to=scroll+319; /* The native columns. */
+    int base=psx_capcom_floor_div(scroll-128,256),row=psx_capcom_floor_div(top,16);
+    unsigned near=0;
     PSXCapcomTileMap whole=*map;whole.left_screen=0;
     earlier_base=base;
     for(int screen=base;screen*256<=to;++screen) {
+        unsigned bit=1u<<((unsigned)screen&31u);near|=bit;
         int low=screen*256>from?screen*256:from,high=screen*256+255<to?screen*256+255:to;
+        if(low>high)continue; /* Only the wide view still shows it. */
         int live=(low+high)/2,x=live,y=0,now=0,before=0;unsigned mirror=0;uint16_t bank=0;
+        seen->known|=bit;seen->earlier&=~bit;
         background_tile_policy(map->layer,&x,&y,&mirror,&bank);
         if(x<period)continue;
         for(int i=0;i<ROWS;++i) {
@@ -257,7 +278,13 @@ static void find_earlier_screens(const PSXCapcomTileMap *map,int scroll,int top)
             now+=tile==psx_capcom_map_tile(map,x,line);
             before+=tile==psx_capcom_map_tile(&whole,x-period,line);
         }
-        if(before>now && before>=ROWS-2)found|=1u<<(screen-base);
+        if(before>now && before>=ROWS-2)seen->earlier|=bit;
+    }
+    seen->known&=near;
+    unsigned found=0;
+    for(int screen=base;screen*256<=to;++screen) {
+        unsigned bit=1u<<((unsigned)screen&31u);
+        if(seen->known&seen->earlier&bit)found|=1u<<(screen-base);
     }
     earlier_screens=found;
 }

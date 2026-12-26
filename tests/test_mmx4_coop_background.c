@@ -262,6 +262,11 @@ static void sliding_range(void){
             int screen=(x+335)>>8;if(screen>last){screen=screen-last-1+first;++wrapped;}
             int column=((x+335)>>4)&31;shown[column]=(uint8_t)screen;
             for(unsigned r=0;r<32;++r)psx_mod_write_half(ring+r*64u+(unsigned)column*2u,(uint16_t)(screen+1));
+            /* The game also refills the column just left of its view, with the
+             * present range. Nobody sees that in 4:3; the wide view must keep
+             * what the player saw there. */
+            int left=(x-16)>>8,behind=left<first?left+last-first+1:left>last?left-last-1+first:left;
+            for(unsigned r=0;r<32;++r)psx_mod_write_half(ring+r*64u+((unsigned)(x-16)>>4&31u)*2u,(uint16_t)(behind+1));
             if(frame<64)continue; /* The ring now holds this run's columns. */
             set_word(1,x*65536);psx_mod_write_byte(layer+0x4D,(uint8_t)first);psx_mod_write_byte(layer+0x4E,(uint8_t)last);
             CPUState cpu={0};mmx4_bg_begin(&cpu,0);cpu.gpr[4]=1;mmx4_bg_end(&cpu,0);
