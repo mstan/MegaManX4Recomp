@@ -64,7 +64,17 @@ mmx4_test(mmx4_coop_bosses_test test_mmx4_coop_bosses.c MODS mmx4_coop_bosses.c 
 mmx4_test(mmx4_coop_balance_test test_mmx4_coop_balance.c MODS mmx4_coop_balance.c)
 mmx4_test(mmx4_coop_assessment_test test_mmx4_coop_assessment.c
     MODS mmx4_coop_assessment.c mmx4_coop_memory.c)
-mmx4_test(mmx4_coop_host_profile_test test_coop_host_profile.c)
+# The real catalog against its own pinned build, and against any other build.
+foreach(MMX4_CASE IN ITEMS profile profile_other_build)
+    mmx4_test(mmx4_coop_host_${MMX4_CASE}_test test_coop_host_profile.c
+        MODS mmx4_coop_host_profile.c ENGINE src/psx_sha256.c)
+    target_include_directories(mmx4_coop_host_${MMX4_CASE}_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_definitions(mmx4_coop_host_${MMX4_CASE}_test PRIVATE PSX_NO_DEBUG_TOOLS=1
+        "MMX4_BUNDLED_BIOS=\"${PSXRECOMP_ROOT}/bios/openbios.bin\""
+        "PSX_EXECUTION_PROFILE_CONFIG=\"mmx4_host_profile_fixture.h\"")
+endforeach()
+target_compile_definitions(mmx4_coop_host_profile_other_build_test PRIVATE
+    EXPECT_REFUSAL=1 EXPECT_EXECUTION_MISMATCH=1)
 mmx4_test(mmx4_diagnostics_test test_mmx4_diagnostics.cpp LIBS Threads::Threads
     ARGS "${CMAKE_CURRENT_BINARY_DIR}/diagnostics-qa")
 mmx4_test(mmx4_diagnostic_writer_test test_mmx4_diagnostic_writer.cpp LIBS Threads::Threads
