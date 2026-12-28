@@ -170,3 +170,18 @@ the online lobby and a match between Windows and Linux were not run.
 
 The catalog names one exact build. After a new engine pin or a change to
 compiled title code, repeat these runs before changing it.
+
+## Windows Light Armor playtest, 2026-12-28
+
+Windows profile revision 3 pins the MinGW GCC 15.2.0 build to execution
+identity `d997b5b13eee93ed9adf95135819e7f8f5fb4285860278ae5990b2242afdecd2`
+with psxrecomp `229ab6d9` and the bundled OpenBIOS. The tested 1.0.39
+playtest ZIP has SHA-256
+`b18edecc7729cdfbbcbd0ca4724703924a7a07b0ab8206e22cb69ab5f9545134`.
+
+Two isolated copies ran on one Windows PC over direct LAN using localhost,
+delay sync and two ticks of input delay. Separate scripted pad inputs drove
+X and Zero through intro-stage combat. All 226 digest sets matched from
+tick 0 through tick 7200 inclusive. Both players exited normally. This check
+covers the default co-op configuration. It does not establish compatibility
+across machines or platforms. Linux remains at revision 2.
