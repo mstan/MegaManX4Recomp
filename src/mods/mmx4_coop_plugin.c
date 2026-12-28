@@ -26,6 +26,9 @@
 #include <stdio.h>
 
 #define ID "mmx4.coop"
+extern int mmx4_light_bank(uint16_t id);
+extern int mmx4_light_draw(uint32_t actor);
+extern uint32_t mmx4_light_digest(uint32_t hash);
 #define PLAYER 0x801418C8u
 #define PLAY 0x801721C0u
 #define SCRATCH 0x1F800000u
@@ -1176,6 +1179,7 @@ static int define_ui_bank(const UiBank *bank) {
     return psx_mod_define_texture_bank(bank->id,width,width,pixels);
 }
 static int resolve_texture_bank(uint16_t id) {
+    if(id>=0x2000u && id<0x6000u)return mmx4_light_bank(id);
     /* Restore exact DMA IDs from immutable ARC/UI pixels and stored CLUTs.
      * This callback never allocates guest memory or writes a guest palette. */
     if(id>=0x6000u && id-0x6000u<bank_count)return define_sprite_bank(&banks[id-0x6000u]);
@@ -1281,6 +1285,7 @@ static int coop_hud(CPUState *cpu,uint32_t address) {
 }
 static void render_actor(CPUState *cpu,uint32_t actor,uint32_t base,unsigned character) {
     if(mmx4_coop_split_sprite_outside(actor))return;
+    if(!character && mmx4_light_draw(actor))return;
     uint32_t start=psx_mod_read_word(SCRATCH+0x100),mode=psx_mod_read_word(SCRATCH+0x104);
     /* Native800244D0/8002452C selects static artwork with flags40/20.
      * A reused shot can retain its previous weapon's +38: buster init
@@ -1557,6 +1562,7 @@ static uint32_t state_digest(void) {
     uint32_t hash=2166136261u;
     hash=mmx4_coop_bosses_digest(hash);
     hash=mmx4_coop_balance_digest(hash);
+    hash=mmx4_light_digest(hash);
     hash=hash_word(hash,split_views);
     hash=hash_word(hash,boss_door_both);
     hash=hash_word(hash,ultimate_armor_x);hash=hash_word(hash,black_zero);
@@ -1934,7 +1940,8 @@ static void activate(void) {
     if(!psx_mod_current_option_value("local_cameras",local_cameras,sizeof local_cameras))strcpy(local_cameras,"unified");
     hud_side_by_side=psx_mod_current_option_value("hud_layout",layout,sizeof layout) &&
         !strcmp(layout,"side_by_side");
-    ultimate_armor_x=psx_mod_current_option_value("ultimate_armor_x",ultimate,sizeof ultimate) &&
+    ultimate_armor_x=!psx_mod_feature_active("mmx4.light-armor","armor") &&
+        psx_mod_current_option_value("ultimate_armor_x",ultimate,sizeof ultimate) &&
         !strcmp(ultimate,"true");
     black_zero=psx_mod_current_option_value("black_zero",black,sizeof black) && !strcmp(black,"true");
     boss_door_both=psx_mod_current_option_value("boss_doors",doors,sizeof doors) && !strcmp(doors,"both");
@@ -2003,6 +2010,7 @@ PSX_MOD_CONSTRUCTOR(mmx4_register_coop) {
     psx_mod_register_snapshot_provider(ID,&snapshot);
     psx_mod_register_savestate_plugin(ID,snapshot_resources_restored);
     static const PSXModNetplayContentFeature shared_content[] = {
+        {"mmx4.light-armor", "armor"},
         {"mmx4.localization", "translation"},
         {"mmx4.japanese-fmvs", "japanese-fmvs"},
     };

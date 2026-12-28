@@ -54,6 +54,21 @@ The netplay host chooses the shared options.
   <br><em>Double and Iris in one co-op run, when you enable the option.</em>
 </p>
 
+## Light Armor
+
+Enable **Light Armor** in Mods and use OpenGL. X starts fully equipped in
+solo play and in either co-op seat. Light Armor takes precedence over the
+Ultimate Armor option. Turn it off to use your earned equipment again.
+
+Hold Fire and release at full charge for the pink Light Buster wave.
+For Hadouken, stand on the ground at full health with the buster selected.
+Roll from Down through Down-Forward to Forward and press Fire as you reach
+Forward. Reverse the directions when facing left. All eight X4 boss
+weapons remain available through normal progression.
+
+[Light Armor sprites by Starblue3](https://www.deviantart.com/starblue3/art/Light-Armor---Megaman-X-Style-PS1-Sprites-1128731466)
+are included with the mod. See the [art credits](mods/preloaded/packages/mmx4.light-armor/1.0.0/CREDITS.md).
+
 ## Start playing
 
 1. Download the **Windows x64 ZIP** and extract it, or use the **Linux x86_64 AppImage** (glibc 2.38 or newer).

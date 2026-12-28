@@ -337,10 +337,11 @@ static unsigned seat_was_dead(unsigned seat) {
 void mmx4_coop_lifecycle_follow_progress(uint8_t *body,unsigned character) {
     body[0xB9]=psx_mod_read_byte(PLAY+0x59);
     if(character==0) {
-        body[0xA7]=psx_mod_read_byte(PLAY+0x47);
+        int light=psx_mod_feature_active("mmx4.light-armor","armor");
+        body[0xA7]=light?4:psx_mod_read_byte(PLAY+0x47);
         /* Native capsule800C712C/player800314FC use B8 for this upgrade.
          * A6 is a transient weapon override and must remain seat-local. */
-        body[0xB8]=psx_mod_read_byte(PLAY+0x48);
+        body[0xB8]=light?0:psx_mod_read_byte(PLAY+0x48);
     }
 }
 static void stage_initialization(CPUState *cpu,uint32_t address) {

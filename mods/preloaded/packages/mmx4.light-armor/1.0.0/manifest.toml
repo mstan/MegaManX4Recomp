@@ -1,0 +1,36 @@
+format_version = 15
+id = "mmx4.light-armor"
+version = "1.0.0"
+name = "Light Armor"
+author = "mstan, Starblue3 (sprites)"
+description = "Start with the complete Light Armor and keep X4's boss weapons. Light Armor sprites by Starblue3."
+resolver = "declarative"
+save_compatibility = "shared"
+disables = ["mmx4.cheat.ultimate-armor"]
+
+[[target]]
+game_id = "SLUS-00561"
+[target.disc_files]
+"SLUS_005.61" = "dae43d44a9f3176208830ddbba0607bb627ebcd7faf9b36fc03dd0ffda34d2e8"
+
+[[feature]]
+id = "armor"
+name = "Light Armor"
+description = "Light Armor sprites by Starblue3. X starts fully equipped. Hold Fire for the Light Buster. At full health on the ground, roll Down, Down-Forward, Forward and press Fire with the buster for Hadouken. Keeps X4 boss weapons. Requires OpenGL."
+group = "Characters"
+default_enabled = false
+
+[[plugin]]
+feature = "armor"
+id = "mmx4.light_armor"
+
+[[resource]]
+feature = "armor"
+id = "sprites"
+label = "Light Armor sprites by Starblue3"
+format = "file"
+default = "assets/light-armor.png"
+hidden = true
+required = true
+size = 905238
+sha256 = "b2911db98e4c7c3cfe49532f6b069d3b8fa1f654f6f9c6441167cb551aae9dd3"
