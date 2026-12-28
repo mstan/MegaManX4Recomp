@@ -99,11 +99,20 @@ void control(CPUState* cpu,uint32_t) {
     if(!state(Window))set(Roll,0);
     // X4's remapped logical buttons, after the active seat's input projection.
     unsigned dir=half(Player+0x7C)&15, forward=(byte(Player+0x15)&64)?1:2;
-    if(dir==8) {set(Roll,1);set(Forward,forward);set(Window,15);}
-    else if(state(Roll)==1 && dir==(8|state(Forward)))set(Roll,2);
-    else if(state(Roll)>=2 && dir==state(Forward))set(Roll,3);
-    else if(dir!=(8|state(Forward)))set(Roll,0);
-    if(state(Roll)==3 && dir==state(Forward) && (half(Player+0x80)&16) && !byte(Player+0x92)) {
+    // Time each transition separately. Brief neutral gaps are common on
+    // a D-pad, and Fire may land just after the player releases Forward.
+    // A held diagonal or Forward must never renew the completed command.
+    if(dir==8) {
+        set(Roll,1);set(Forward,forward);set(Window,15);
+    } else if(state(Roll)==1 && dir==(8|state(Forward))) {
+        set(Roll,2);set(Window,15);
+    } else if(state(Roll)==2 && dir==state(Forward)) {
+        set(Roll,3);set(Window,9);
+    } else if(dir && !(state(Roll)==2 && dir==(8|state(Forward))) &&
+                     !(state(Roll)==3 && dir==state(Forward))) {
+        set(Roll,0);
+    }
+    if(state(Roll)==3 && forward==state(Forward) && (half(Player+0x80)&16) && !byte(Player+0x92)) {
         set(Armed,1);set(Roll,0);
     }
 }
@@ -226,6 +235,15 @@ int pose(unsigned a) {
     if(action==20)return Idle;
     if(action==22)return Crouch+(fire?2:0)+std::min(phase,1);
     if(action==23)return Jump+4+std::min(phase,3);
+    // These casts keep the phase at zero. Follow X4's graphic changes
+    // so the weapon leaves the raised cannon or the two extended hands.
+    if(action==39 && byte(a+0x93)==4) // Rising Fire
+        return g==231?Fire+6:Fire+5;
+    if(action==38 && byte(a+0x93)==7) { // Double Cyclone
+        if(g==97)return Special+3;
+        if(g==81)return Special+4;
+        return Special+5;
+    }
     if(action>=33 && action<=39)return Special+std::min(phase,12);
     if(fire) {
         if(byte(a+0x96)==18 && !state(Release))return Fire+3+std::min(2,(15-std::min(15,int(byte(a+0x92))))/2);
@@ -244,19 +262,45 @@ uint16_t suit[8][4]{};
 // and the lower-right cutout for the lives counter from X4's own tile mask.
 uint16_t portrait[80][16]{};
 constexpr uint16_t portraitColors[]={
-    0,0x801F,0x829F,0x80DE,0x8110,0xCEDF,0xEB59,0xFFFF,
-    0x8189,0xD260,0xE160,0x9842,0x94A5,0xA94A,0x8421,0xA604
+    0,0x8C7E,0x831F,0x825F,0x8976,0xCEFF,0xD7BF,0xFBDE,
+    0x88AC,0xE5C7,0xC4E2,0xA460,0xA508,0xD673,0x8C42,0xA082
+};
+// The sheet stops at the collar. Continue the shoulder and white chest
+// plate down to the sloped edge of the 52 x 71 pause frame (4 bpp).
+constexpr char chest[][53]={
+    "AABBBBBBECD7777777DC88444448BCEEBBBBBBECDDDDDDDDBBAA",
+    "AAABBBBBBECD7777777DDC884444488CEBBBBBBECDDDDDDBBAAA",
+    "AAAABBBBBBECD77777777DDC88884448CEBBBBBECDDDDBBAAAAA",
+    "AAAAABBBBBBECD777777777DDCC888848CEBBBBBECDDDBBAAAAA",
+    "9AAAAABBBBBBECD77777777777DDDCC88CEBBBBBECDDBBAAAAAA",
+    "99AAAAABBBBBBECD7777777777777DDDCCCEBBBBECDDBBAAAAAA",
+    "999AAAAABBBBBBECD77777777777777DDDDCEBBBECDBBAAAAAAA",
+    "9999AAAAABBBBBBECDD77777777777777DDDDCEBECCBBAAAAAAA",
+    "99999AAAAABBBBBBECCDD77777777777777DDDCEEEBBAAAAAAAA",
+    "999999AAAAABBBBBBEECCDDD777777777777DDDCBBAAAAAAAAAA",
+    "9999999AAAAABBBBBBBEECCCDDD7777777777DDDCBAAAAAAAAAA",
+    "99999999AAAAAABBBBBBBEEECCCDDD7777777DDDDCBAAAAAAAAA",
+    "999999999AAAAAABBBBBBBBBEEECCCDD777777DDDDCBAAAAAAAA",
+    "9999999999AAAAAAABBBBBBBBBBEECCDD77777DDDDCBAAAAAAAA",
+    "99999999999AAAAAAAABBBBBBBBBBEECCD7777DDDDCBAAAAAAAA",
+    "999999999999AAAAAAAAABBBBBBBBBBECCD777DDDDCBAAAAAAAA",
+    "9999999999999AAAAAAAAAABBBBBBBBBECD777DDDDCBAAAAAAAA",
+    "99999999999999AAAAAAAAAAABBBBBBBBECD77DDDDCBAAAAAAAA",
+    "999999999999999AAAAAAAAAAAABBBBBBBECD7DDDDCBAAAAAAAA",
+    "9999999999999999AAAAAAAAAAAAABBBBBBEC7DDDDCBAAAAAAAA",
 };
 void makePortrait(const Mmx4Asset& gfx) {
-    const auto f=frames[Portrait];
+    // Mugshot 2 includes the full crest. Frame the head in a 65px crop,
+    // mirror toward the weapons and sample both axes at the same 4:5 scale.
+    const auto f=frames[Portrait+1];
     for(int y=0;y<80;++y)for(int x=0;x<64;++x) {
         unsigned off=(96+y+(y>=16?16:0))*128+x/2;
         int old=(gfx.data[off]>>((x&1)*4))&15;
         int color=old;
-        if(old && y>=6 && y<65) {
-            // Face into the menu and keep the helmet crest and nose in frame.
-            int sx=std::clamp((57-x)*f.w/52,0,f.w-1);
-            auto p=image.rgba.data()+4*((f.y+(y-6)*f.h/59)*image.width+f.x+sx);
+        if(old && x>=6 && x<58 && y>=6 && y<57) {
+            int sx=f.w-1-11-((x-6)*5+2)/4;
+            int sy=((y-6)*5+2)/4;
+            auto p=image.rgba.data()+4*((f.y+sy)*image.width+f.x+sx);
             int best=100000;
             color=15;
             if(p[0]!=191 || p[1]!=191 || p[2]!=191)for(int i=1;i<15;++i) {
@@ -267,6 +311,10 @@ void makePortrait(const Mmx4Asset& gfx) {
                 }
                 if(d<best) {best=d;color=i;}
             }
+        } else if(old && y>=57 && y<77 && x>=6 && x<58 && (y<65 || x<44)) {
+            // The isolated pixels to the right are unrelated menu glyphs.
+            char c=chest[y-57][x-6];
+            color=c>='A'?c-'A'+10:c-'0';
         }
         auto& tile=portrait[y][x/4];
         if(!(x&3))tile=0;
@@ -307,7 +355,15 @@ int resolve(uint16_t id) {
         if(!p[3] || rgb==0x00599D || rgb==0x00702A || rgb==0x00A74F || rgb==0x00A742)continue;
         uint16_t v=(p[0]>>3)|((p[1]>>3)<<5)|((p[2]>>3)<<10);
         if(variant>=1 && variant<=8) {
+            // The folded-arm and tower windups use a second blue ramp.
+            // Restrict it to those poses. 3880D8 is also a buster trail.
+            bool windup=n%Count==Special || n%Count==Special+1 || n%Count==Special+3;
             int color=rgb==0x182888?3:rgb==0x2048C0?2:rgb==0x3878D8?1:rgb==0x4898E8?0:-1;
+            if(windup) {
+                if(rgb==0x2040A8 || rgb==0x3A42A7)color=3;
+                if(rgb==0x3068C8)color=2;
+                if(rgb==0x3880D8)color=1;
+            }
             if(color>=0)v=suit[variant-1][color];
         }
         if(variant==10)v=0x7FFF;
