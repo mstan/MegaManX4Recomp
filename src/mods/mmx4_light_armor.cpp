@@ -9,7 +9,6 @@
 #include <stdexcept>
 extern "C" {
 #include "cpu_state.h"
-#include "gpu_render.h"
 #include "mmx4_coop_assets.h"
 }
 
@@ -257,88 +256,15 @@ int pose(unsigned a) {
 // Palette rows are the same PL00 member and offsets consumed at 80036240.
 // Keep the armor whites and gold trim. Only its blue suit changes weapon.
 uint16_t suit[8][4]{};
-// The pause portrait occupies four columns of 16px tiles, with an unrelated
-// tile row between the top of the helmet and the rest. Preserve the outline
-// and the lower-right cutout for the lives counter from X4's own tile mask.
-uint16_t portrait[80][16]{};
-constexpr uint16_t portraitColors[]={
-    0,0x8C7E,0x831F,0x825F,0x8976,0xCEFF,0xD7BF,0xFBDE,
-    0x88AC,0xE5C7,0xC4E2,0xA460,0xA508,0xD673,0x8C42,0xA082
-};
-// The sheet stops at the collar. Continue the shoulder and white chest
-// plate down to the sloped edge of the 52 x 71 pause frame (4 bpp).
-constexpr char chest[][53]={
-    "AABBBBBBECD7777777DC88444448BCEEBBBBBBECDDDDDDDDBBAA",
-    "AAABBBBBBECD7777777DDC884444488CEBBBBBBECDDDDDDBBAAA",
-    "AAAABBBBBBECD77777777DDC88884448CEBBBBBECDDDDBBAAAAA",
-    "AAAAABBBBBBECD777777777DDCC888848CEBBBBBECDDDBBAAAAA",
-    "9AAAAABBBBBBECD77777777777DDDCC88CEBBBBBECDDBBAAAAAA",
-    "99AAAAABBBBBBECD7777777777777DDDCCCEBBBBECDDBBAAAAAA",
-    "999AAAAABBBBBBECD77777777777777DDDDCEBBBECDBBAAAAAAA",
-    "9999AAAAABBBBBBECDD77777777777777DDDDCEBECCBBAAAAAAA",
-    "99999AAAAABBBBBBECCDD77777777777777DDDCEEEBBAAAAAAAA",
-    "999999AAAAABBBBBBEECCDDD777777777777DDDCBBAAAAAAAAAA",
-    "9999999AAAAABBBBBBBEECCCDDD7777777777DDDCBAAAAAAAAAA",
-    "99999999AAAAAABBBBBBBEEECCCDDD7777777DDDDCBAAAAAAAAA",
-    "999999999AAAAAABBBBBBBBBEEECCCDD777777DDDDCBAAAAAAAA",
-    "9999999999AAAAAAABBBBBBBBBBEECCDD77777DDDDCBAAAAAAAA",
-    "99999999999AAAAAAAABBBBBBBBBBEECCD7777DDDDCBAAAAAAAA",
-    "999999999999AAAAAAAAABBBBBBBBBBECCD777DDDDCBAAAAAAAA",
-    "9999999999999AAAAAAAAAABBBBBBBBBECD777DDDDCBAAAAAAAA",
-    "99999999999999AAAAAAAAAAABBBBBBBBECD77DDDDCBAAAAAAAA",
-    "999999999999999AAAAAAAAAAAABBBBBBBECD7DDDDCBAAAAAAAA",
-    "9999999999999999AAAAAAAAAAAAABBBBBBEC7DDDDCBAAAAAAAA",
-};
-void makePortrait(const Mmx4Asset& gfx) {
-    // Mugshot 2 includes the full crest. Frame the head in a 65px crop,
-    // mirror toward the weapons and sample both axes at the same 4:5 scale.
-    const auto f=frames[Portrait+1];
-    for(int y=0;y<80;++y)for(int x=0;x<64;++x) {
-        unsigned off=(96+y+(y>=16?16:0))*128+x/2;
-        int old=(gfx.data[off]>>((x&1)*4))&15;
-        int color=old;
-        if(old && x>=6 && x<58 && y>=6 && y<57) {
-            int sx=f.w-1-11-((x-6)*5+2)/4;
-            int sy=((y-6)*5+2)/4;
-            auto p=image.rgba.data()+4*((f.y+sy)*image.width+f.x+sx);
-            int best=100000;
-            color=15;
-            if(p[0]!=191 || p[1]!=191 || p[2]!=191)for(int i=1;i<15;++i) {
-                int d=0;
-                for(int k=0;k<3;++k) {
-                    int delta=(p[k]>>3)-((portraitColors[i]>>(5*k))&31);
-                    d+=delta*delta;
-                }
-                if(d<best) {best=d;color=i;}
-            }
-        } else if(old && y>=57 && y<77 && x>=6 && x<58 && (y<65 || x<44)) {
-            // The isolated pixels to the right are unrelated menu glyphs.
-            char c=chest[y-57][x-6];
-            color=c>='A'?c-'A'+10:c-'0';
-        }
-        auto& tile=portrait[y][x/4];
-        if(!(x&3))tile=0;
-        tile|=color<<((x&3)*4);
-    }
-}
-void menu(CPUState*,uint32_t) {
-    if(!xActive() || byte(0x801721C1)!=2 || byte(0x801754A4)!=1 ||
-       !psx_mod_texture_banks_supported())return;
-    gr_vram_transfer_in(832,352,16,16,portrait[0]);
-    gr_vram_transfer_in(832,384,16,64,portrait[16]);
-    gr_vram_transfer_in(160,484,16,1,portraitColors);
-}
 void palettes() {
     uint32_t size=0;
     if(!psx_mod_read_disc_file("ARC/PL00_U.ARC",nullptr,0,&size) || size>0x400000)
         throw std::runtime_error("Unable to locate X's palette");
     std::vector<uint8_t> buf(size);
-    Mmx4Asset color{},gfx{};
+    Mmx4Asset color{};
     if(!psx_mod_read_disc_file("ARC/PL00_U.ARC",buf.data(),size,&size) ||
-       !mmx4_coop_arc_asset(buf.data(),size,0,&color) || color.type!=9 || color.size<0x400 ||
-       !mmx4_coop_arc_asset(buf.data(),size,5,&gfx) || gfx.size!=0x8000)
+       !mmx4_coop_arc_asset(buf.data(),size,0,&color) || color.type!=9 || color.size<0x400)
         throw std::runtime_error("Invalid X palette");
-    makePortrait(gfx);
     for(int w=0;w<8;++w)for(int i=0;i<4;++i) {
         auto p=color.data+0x60+w*128+2*(12+i);
         suit[w][i]=(p[0]|(p[1]<<8))&32767;
@@ -536,7 +462,6 @@ PSX_MOD_CONSTRUCTOR(mmx4_light_armor) {
     psx_mod_register_activation_plugin(Plugin,activate);
     psx_mod_register_savestate_plugin(Plugin,restore);
     psx_mod_register_function_entry_plugin(Plugin,0x800312B4,equip);
-    psx_mod_register_function_entry_plugin(Plugin,0x80023D90,menu);
     psx_mod_register_function_filter_plugin(Plugin,0x80024334,draw);
     psx_mod_register_function_filter_plugin(Plugin,0x800257BC,suppress);
     psx_mod_register_instruction_plugin(Plugin,0x80031390,0x0C00CE33,control);
