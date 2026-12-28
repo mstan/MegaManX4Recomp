@@ -1,4 +1,14 @@
 {
+  "b2911db98e4c7c3cfe49532f6b069d3b8fa1f654f6f9c6441167cb551aae9dd3": {
+    "component": "Light Armor sprites by Starblue3",
+    "upstream": "https://www.deviantart.com/starblue3/art/Light-Armor---Megaman-X-Style-PS1-Sprites-1128731466",
+    "notices": [
+      {
+        "file": "../../mods/preloaded/packages/mmx4.light-armor/1.0.0/CREDITS.md",
+        "sha256": "27b25110eebb47da218f6e3c3592363fe0aaf48024158ce765e3402b3345f7ee"
+      }
+    ]
+  },
   "c7a4fcd8fcc6f6297810b0194fc8adc0ba0ff91b3c701dd9c4b7ad464bcb984f": {
     "component": "Project documentation screenshots",
     "upstream": "https://github.com/mstan/MegaManX4Recomp/tree/892e14ee84356955f6d9c8e1434d913f6ce3a8b5/docs/images",
