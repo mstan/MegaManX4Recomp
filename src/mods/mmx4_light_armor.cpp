@@ -166,6 +166,10 @@ void classicControl() {
         set(Pending,0);set(Release,0);
         return;
     }
+    // X4 probes the floor again between the projectile spawn and the
+    // next action dispatch. Ignore that one ground flag on takeoff.
+    if(action==7 && state(LastType)==RisingPunch && state(Casting)==33)
+        put(Player+0x89,byte(Player+0x89)&~8);
     if(state(UpTime)) {
         if(action!=7 || (byte(Player+0x89)&4))set(UpTime,0);
         else {
@@ -293,12 +297,7 @@ void launch(CPUState* cpu,uint32_t) {
             set(Casting,34);velocity(a,0);
             put(Player+5,7);put(Player+6,0);put(Player+0x86,3);
             put(Player+0x84,0);put32(Player+0x28,0);
-            // Flight starts after the normal movement pass. Discard only
-            // this frame's floor contact, including the two source flags
-            // that X4 combines at the start of the next player update.
             put(Player+0x67,1);put(Player+0x8C,0);
-            for(unsigned offset:{0x70,0x71,0x89})
-                put(Player+offset,byte(Player+offset)&~8);
             put32(Player+0x20,0);put32(Player+0x24,0x78000);put32(Player+0x2C,0x4200);
             psx_mod_counter_add("mmx4.giga.shoryuken",1);
         } else if(type==GigaCrush) {
