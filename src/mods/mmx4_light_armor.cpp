@@ -175,7 +175,18 @@ void classicControl() {
         else {
             countDown(UpTime);
             unsigned left=state(UpTime);
-            put32(Player+0x24,left>27?0x8000:left<9?0x10000+left*0x8000:0x50000);
+            int speed=left>27?0x8000:left<9?0x10000+left*0x8000:0x50000;
+            // The intro and other fixed-height rooms cannot follow a boost
+            // above the playfield. Leave space for the raised hand within
+            // the authored vertical bounds, independent of local views.
+            constexpr uint32_t camera=0x801419B0;
+            int top=int16_t(half(camera+0x2A));
+            if(top==int16_t(half(camera+0x28))) {
+                int room=sy(Player)-top-36;
+                if(room<=0) {speed=0;set(UpTime,0);}
+                else if(room<6)speed=std::min(speed,room*65536);
+            }
+            put32(Player+0x24,speed);
             put32(Player+0x20,0);
         }
     }
