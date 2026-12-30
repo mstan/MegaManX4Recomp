@@ -9,6 +9,8 @@
 #include "mod_snapshot.h"
 #include "texture_image_decode.h"
 #include <array>
+#include <cstdlib>
+#include <type_traits>
 #include <algorithm>
 #include <stdexcept>
 extern "C" {
@@ -32,7 +34,7 @@ constexpr int RingScale=3;
 constexpr int ringRadius(int frame) {return 12+frame*10;}
 constexpr unsigned ComboDuration=180;
 constexpr uint32_t Player=0x801418C8, Shots=0x801406F8, Scratch=0x1F800000;
-constexpr unsigned Base=0x2000, Variants=11, Arena=0x8000;
+constexpr unsigned Base=0x2000, Variants=27, Arena=0x8000;
 static_assert(Base+SpriteLimit*Variants < 0x6000);
 DecodedTextureImage image;
 std::array<bool,SpriteLimit*Variants> resident{};
@@ -79,7 +81,11 @@ void velocity(unsigned a,int speed) {
 void clearCombo() {
     set(Stored,0);set(StoreTime,0);set(Queued,0);
 }
+bool enemy(uint32_t,unsigned&);
+bool playable();
+#include "mmx4_classic_weapons.h"
 void resetMotion() {
+    resetBankScene();
     for(unsigned i=Stored;i<Boxes;++i)set(i,0);
     if(isGiga())set(Energy,CrushCapacity);
     for(unsigned i=0;i<LightBox;++i)set(i,0);
@@ -107,7 +113,9 @@ void allowDash(CPUState* cpu,uint32_t) {
         cpu->gpr[2]=8;
 }
 void afterAction(CPUState* cpu,uint32_t) {
-    if(!xActive() || armor==Set::Light || cpu->gpr[16]!=Player || psx_mod_local_view_scope())return;
+    if(!xActive() || cpu->gpr[16]!=Player || psx_mod_local_view_scope())return;
+    bankMotion();
+    if(armor==Set::Light)return;
     unsigned action=byte(Player+5);
     if((action>=2 && action<=5) || action==8 || action==9 || action==15)set(AirSpent,0);
     if(action==13 && !state(DashAge)) {
@@ -228,6 +236,7 @@ void control(CPUState* cpu,uint32_t) {
     if(!state(Casting) && !state(Release) &&
        (!byte(Player+0x91) || byte(Player+0x96)==0))set(LastType,0);
     countDown(Window);set(Armed,0);
+    tickWeapons(cpu);
     if(armor!=Set::Light) {classicControl();return;}
     if(!eligible() || state(Casting)) {
         set(Roll,0);set(Window,0);
@@ -258,6 +267,7 @@ void control(CPUState* cpu,uint32_t) {
 }
 void selectAttack(CPUState* cpu,uint32_t) {
     if(!xActive() || cpu->gpr[16]!=Player || psx_mod_local_view_scope())return;
+    if(banks && kit.bank && kit.weapon) {put(Player+0x96,255);return;}
     // After the native fire check but before its ammunition, concurrency
     // and action gates. The native shot still has to be admitted and born.
     if(armor!=Set::Light) {
@@ -397,6 +407,7 @@ bool crushContact(uint32_t shot,uint32_t target,unsigned age) {
 }
 void overlap(CPUState* cpu,uint32_t) {
     uint32_t a=cpu->gpr[16];unsigned id;
+    if(carrier && a==carrier) {cpu->gpr[2]=1;return;}
     if(!xActive() || !liveShot(a) || psx_mod_local_view_scope())return;
     if(armor!=Set::Light) {
         unsigned type=kind(a),age=byte(record(a));
@@ -411,6 +422,7 @@ void overlap(CPUState* cpu,uint32_t) {
 void newEnemy(CPUState* cpu,uint32_t) {
     unsigned id;
     if(!data || psx_mod_local_view_scope() || !enemy(cpu->gpr[4],id))return;
+    if(banks) {kit.ice[id]=0;for(auto& row:kit.contacts)row[id]=0;}
     for(unsigned i=0;i<16;++i) {
         uint32_t p=data+ShotStates+i*ShotStride+4+id/8;
         put(p,byte(p)&~(1u<<(id%8)));
@@ -418,6 +430,7 @@ void newEnemy(CPUState* cpu,uint32_t) {
 }
 void hit(CPUState* cpu,uint32_t) {
     uint32_t a=cpu->gpr[5];unsigned id;
+    if(carrier && a==carrier) {bankDamage(cpu);return;}
     // Count admitted damage before co-op turns it into a fractional carry.
     if(!xActive() || !liveShot(a) || psx_mod_local_view_scope() || !cpu->gpr[2])return;
     if(enemy(cpu->gpr[4],id)) {
@@ -459,6 +472,11 @@ void hit(CPUState* cpu,uint32_t) {
 int pose(unsigned a) {
     int g=byte(a+0x47), action=byte(a+5), phase=byte(a+0x45)&63;
     bool fire=byte(a+0x91)||byte(a+0x92);
+    if(a==Player && banks && kit.bank && kit.weapon && playable()) {
+        fire=kit.firing || kit.timer;
+        if(kit.timer && (kit.pose<Fire || kit.pose>Fire+2 || action==2))return kit.pose;
+        if(kit.firing && action==2)return Fire+std::min(2,(13-kit.firing)/4);
+    }
     if(byte(a+4)==2)return Hurt+7;
     if(action==17)return Hurt+(g>=106 && g<=109?g-106:std::min(phase,6));
     if(byte(a+0xC5)==255)return Rider+std::min(phase,4);
@@ -609,6 +627,11 @@ void effectTile(unsigned index,uint16_t* tile) {
     }
 }
 int resolve(uint16_t id) {
+    if(banks && id>=Base+Fx && fxValid(id-Base)) {
+        std::array<uint16_t,128*128> tile{};
+        weaponTile(id-Base,tile.data());
+        return resident[id-Base]=psx_mod_define_texture_bank(id,128,128,tile.data())!=0;
+    }
     if(id<Base || id>=Base+bankStride()*Variants || !data || image.rgba.empty())return 0;
     unsigned n=id-Base,variant=n/bankStride(),index=n%bankStride();
     auto f=frameAt(index);
@@ -634,7 +657,15 @@ int resolve(uint16_t id) {
         if(!p[3] || rgb==(isMax()?0x1B5999u:0x00599Du) || rgb==0x00702A || rgb==0x00A74F || rgb==0x00A742)continue;
         unsigned pixel=(hyper && poseIndex<maxarmor::Muzzle)?maxarmor::gold(rgb):rgb;
         uint16_t v=((pixel>>19)&31)|((pixel>>6)&992)|((pixel<<7)&31744);
-        if(variant>=1 && variant<=8 && armor!=Set::Light) {
+        if(variant>=11 && banks) {
+            int color=isMax()?maxarmor::suitIndex(rgb,poseIndex):isGiga()?giga::suitIndex(rgb,poseIndex):
+                rgb==0x182888?3:rgb==0x2048C0?2:rgb==0x3878D8?1:rgb==0x4898E8?0:-1;
+            if(color>=0 && color<4) {
+                unsigned c=definition(1+(variant-11)/8,1+(variant-11)%8).rgb;
+                unsigned scale=std::array<unsigned,4>{255,200,145,90}[color];
+                v=bgr((((c>>16)*scale/255)<<16)|((((c>>8)&255)*scale/255)<<8)|((c&255)*scale/255));
+            }
+        } else if(variant>=1 && variant<=8 && armor!=Set::Light) {
             int color=isMax()?maxarmor::suitIndex(rgb,poseIndex):giga::suitIndex(rgb,poseIndex);
             if(color>=0 && color<4)v=suit[variant-1][color];
         } else if(variant>=1 && variant<=8) {
@@ -673,9 +704,11 @@ struct Layer {
             dx=int16_t(half(camera+10));dy=int16_t(half(camera+14));
         }
     }
-    void draw(unsigned index,int px,int py,unsigned variant=0,uint32_t tint=0x808080,int tailLength=128) {
-        if(index>=bankStride() || variant>=Variants)return;
-        auto f=frameAt(index);
+    void draw(unsigned index,int px,int py,unsigned variant=0,uint32_t tint=0x808080,int tailLength=128,int width=128) {
+        bool extra=banks && fxValid(index);
+        if(!extra && (index>=bankStride() || variant>=Variants))return;
+        auto f=extra?fxFrame(index):frameAt(index);
+        f.w=std::min(f.w,width);
         int scale=isGiga() && index>=sheetCount && index<sheetCount+RingCount?RingScale:1;
         int x=px-dx-(mirror?f.w-f.originX:f.originX)*scale;
         int y=py-dy-(flip?f.h-f.originY:f.originY)*scale;
@@ -686,7 +719,7 @@ struct Layer {
         if(x+f.w*scale < -m-128 || x>448+m || y+f.h*scale < -128 || y>368)return;
         uint32_t previous=word(tail);
         if(!previous || (previous&0xFFFFFF)==0xFFFFFF)return;
-        unsigned n=index+variant*bankStride(),id=Base+n;
+        unsigned n=extra?index:index+variant*bankStride(),id=Base+n;
         if(!resident[n] && !resolve(id))throw std::runtime_error("Classic armor sprite unavailable");
         uint32_t cur=data+Cursors+8*buffer;
         bool local=psx_mod_local_view_scope();
@@ -718,6 +751,42 @@ struct Layer {
     }
 };
 
+void bankMenuDraw(CPUState*,uint32_t) {
+    if(!banks || !kit.bank || !xActive() || byte(Menu+5)>=5 || !psx_mod_texture_banks_supported())return;
+    Layer l(Player);l.layer=3;l.dx=l.dy=0;l.mirror=l.flip=false;
+    l.tail=0x8013BC40+128*l.buffer+0x14;
+    for(int i=0;i<10;i++) {
+        int x=33+128*(i&1),y=25+24*(i/2);
+        int style=byte(Menu+0x14)==i?2:i==(kit.weapon?kit.weapon+1:0)?1:0;
+        l.draw(Labels+30*(kit.bank-1)+3*i+style,x,y);
+        int width=i<2?96:(kit.energy[kit.bank-1][i-2]*96+Full-1)/Full;
+        if(i!=1 && width)l.draw(Labels+60,x+25,y+3,0,0x808080,128,width);
+    }
+}
+// Draw once per world pass, even during a player blink or P2 projection.
+void bankWorldDraw(CPUState*,uint32_t) {
+    if(!banks || !kit.bank || !kit.weapon || !psx_mod_texture_banks_supported())return;
+    Layer l(Player);
+    l.tail=0x8013BC40+128*l.buffer+0x14;
+    l.layer=0;l.dx=sx(0x801419B0);l.dy=sy(0x801419B0);
+    for(auto& b:kit.shots)if(b.active && b.frame>=0 && b.frame<int(FxStride)) {
+        l.mirror=b.flipX;l.flip=b.flipY;
+        l.draw(Fx+FxStride*(kit.bank-1)+b.frame,b.X(),b.Y());
+    }
+    int x=12,y=12;
+    if(!mmx4_coop_x_hud(&x,&y) || byte(0x801721C1) || !byte(0x801721DF))return;
+    l.layer=3;l.dx=l.dy=0;l.mirror=l.flip=false;
+    int ammo=kit.energy[kit.bank-1][kit.weapon-1];
+    int width=(ammo*96+Full-1)/Full;
+    int label=Labels+30*(kit.bank-1)+3*(kit.weapon+1)+1;
+    if(kit.show) {
+        l.draw(label,x,y);
+        if(width)l.draw(Labels+60,x+25,y+3,0,0x808080,128,width);
+    } else {
+        l.draw(label,x,y,0,0x808080,128,23);
+        if(width)l.draw(Labels+60,x+2,y+18,0,0x808080,128,(width+4)/5);
+    }
+}
 void renderClassicShot(Layer& layer,unsigned a,int x,int y,unsigned age) {
     unsigned effect=0;
     switch(kind(a)) {
@@ -804,9 +873,12 @@ bool render(uint32_t a) {
     }
     unsigned variant=byte(Player+0x93);
     if(variant>8)variant=0;
+    if(banks && kit.bank && kit.weapon)variant=11+(kit.bank-1)*8+kit.weapon-1;
     if(half(a+0x42)&0x8000)variant=10;
     unsigned charge=variant==0?byte(Player+0x94):0,tick=word(0x80141BD8);
     uint32_t tint=charge && (tick&4)?(charge>=18?0xDD99FF:0xFFE8A0):0x808080;
+    if(a==Player && kit.bank && kit.weapon && kit.charge>=16 && (tick&4))
+        tint=kit.charge>=80?0xFF99FF:0xFFE8A0;
     // The charged Soul Body double is a second X actor with its own
     // graphic, phase, firing timers and facing. Only X owns armor effects.
     int index=pose(a);
@@ -838,6 +910,7 @@ int suppress(CPUState* cpu,uint32_t) {
     cpu->gpr[2]=0;return 1;
 }
 void reset() {
+    banks=false;kit={};carrier=0;extra[0]={};extra[1]={};
     image={};data=packets=0;resident.fill(false);view[0]=view[1]={};
 }
 void restore() {
@@ -855,7 +928,7 @@ template<Set selected> void activate() {
           !std::strcmp(option,"true");
     sheet=isMax()?maxarmor::frames:isGiga()?giga::frames:frames;
     sheetCount=isMax()?int(maxarmor::Count):isGiga()?int(giga::Count):int(Count);
-    if(bankStride()>SpriteLimit)throw std::runtime_error("Classic armor sprite bank overflow");
+    if(bankStride()>SpriteLimit || bankStride()*Variants>Fx)throw std::runtime_error("Classic armor sprite bank overflow");
     const uint8_t* png=nullptr;uint64_t length=0;
     std::string error;
     if(!psx_mod_current_resource_bytes("sprites",&png,&length) ||
@@ -869,6 +942,7 @@ template<Set selected> void activate() {
             throw std::runtime_error("Invalid armor frame "+std::to_string(i));
     }
     palettes();
+    initBanks();
     data=psx_mod_alloc_guest_memory(Bytes,16);
     packets=psx_mod_alloc_texture_packet_memory(4*Arena,16);
     if(!data || !packets)throw std::runtime_error("Classic armor memory unavailable");
@@ -896,6 +970,11 @@ extern "C" uint32_t mmx4_light_digest(uint32_t hash) {
     // Include the command, charge and projectile histories in the co-op
     // digest. The packet allocator depends on the local camera arrangement.
     if(!light::data)return hash;
+    if(light::banks) {
+        std::array<uint8_t,sizeof(light::kit)> bytes;
+        light::writeKit(bytes.data(),bytes.size());
+        for(auto b:bytes)hash=(hash^b)*16777619u;
+    }
     for(unsigned i=0;i<light::Bytes;++i) {
         if(i>=light::Cursors && i<light::Stored)continue;
         hash=(hash^light::state(i))*16777619u;
@@ -911,8 +990,20 @@ template<light::Set selected> static void registerArmor(const char* plugin) {
     psx_mod_register_function_entry_plugin(plugin,0x800312B4,equip);
     psx_mod_register_function_filter_plugin(plugin,0x80024334,draw);
     psx_mod_register_function_filter_plugin(plugin,0x800257BC,suppress);
+    static const PSXModSnapshotProvider provider={1,kitSize,writeKit,validKit,readKit,nullptr};
+    psx_mod_register_snapshot_provider(selected==Set::Light?"mmx4.light-armor":
+        selected==Set::Giga?"mmx4.giga-armor":"mmx4.max-armor",&provider);
+    psx_mod_register_instruction_plugin(plugin,0x80030128,0x3C028016,menuInput);
+    psx_mod_register_instruction_plugin(plugin,0x80023DA8,0x8FBF0010,bankMenuDraw);
+    psx_mod_register_instruction_plugin(plugin,0x80023E70,0x3C028014,bankWorldDraw);
+    psx_mod_register_instruction_plugin(plugin,0x80036FC4,0x96060080,cycleInput);
+    psx_mod_register_instruction_plugin(plugin,0x8002DDAC,0x00609021,bankCandidate);
+    psx_mod_register_instruction_plugin(plugin,0x8002DDF8,0x2610009C,bankCandidate);
+    psx_mod_register_instruction_plugin(plugin,0x80021300,0x0040F809,frozenActor);
+    psx_mod_register_instruction_plugin(plugin,0x800C00BC,0x27BDFFE8,bankPickup);
+    psx_mod_register_instruction_plugin(plugin,0x800C010C,0x9203007C,bankPickup);
+    psx_mod_register_instruction_plugin(plugin,0x800313DC,0xA2000071,afterAction);
     if constexpr(selected!=Set::Light) {
-        psx_mod_register_instruction_plugin(plugin,0x800313DC,0xA2000071,afterAction);
         psx_mod_register_instruction_plugin(plugin,0x80033A80,0x1040000A,allowDash);
         psx_mod_register_instruction_plugin(plugin,0x8002DC1C,0xA202005C,received);
     }

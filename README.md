@@ -92,6 +92,37 @@ while you stand still.
 Starblue3 created the included [Giga Armor](mods/preloaded/packages/mmx4.giga-armor/1.0.0/CREDITS.md)
 and [Max Armor](mods/preloaded/packages/mmx4.max-armor/1.0.0/CREDITS.md) sprite sheets.
 
+### Optional X2 and X3 weapons
+
+Enable **X2 and X3 weapon banks** under Light, Giga or Max Armor in Mods.
+Gold Hyper Chip works with both banks too. The option starts off.
+
+Press **Start**, then press **L1 + R1** or **L2 + R2** together to cycle
+through X4, X2 and X3. Highlight a weapon, press **Cross**, then press
+**Start** to resume. Tap either weapon switch button in play to cycle
+within the chosen bank. Select X Buster to use the equipped armor's moves.
+In split-screen co-op only X's menu changes.
+
+Each extra bank starts with all eight weapons. Tap Fire for a normal shot
+or hold until X flashes pink and release for the charged version.
+The extra meters use separate energy supplies. X4 keeps its own unlocks,
+energy and portraits.
+
+| Slot | X2 | X3 |
+| --- | --- | --- |
+| 1 | Crystal Hunter | Acid Burst |
+| 2 | Bubble Splash | Parasitic Bomb |
+| 3 | Silk Shot | Triad Thunder |
+| 4 | Spin Wheel | Spinning Blade |
+| 5 | Sonic Slicer | Ray Splasher |
+| 6 | Strike Chain | Gravity Well |
+| 7 | Magnet Mine | Frost Shield |
+| 8 | Speed Burner | Tornado Fang |
+
+Weapon art comes from Starblue3's Giga and Max sheets linked above.
+The attacks use X4 terrain, enemy reactions, sounds and damage scaling.
+Stage puzzles and boss weaknesses stay specific to X4.
+
 ## Start playing
 
 1. Download the **Windows x64 ZIP** and extract it, or use the **Linux x86_64 AppImage** (glibc 2.38 or newer).

@@ -42,3 +42,22 @@ label = "Gold Hyper Chip"
 description = "Golden armor, a second air dash, stronger barrier and health recovery while standing still."
 type = "boolean"
 default = false
+
+[[resource]]
+feature = "armor"
+id = "x2"
+label = "Giga Armor sprites by Starblue3"
+format = "file"
+default = "assets/giga-armor.png"
+hidden = true
+required = true
+size = 1022333
+sha256 = "705639aa413010f9afded2a27d0fd61be917c9ec5b7749f8178cce5343b334dc"
+
+[[option]]
+feature = "armor"
+id = "classic_weapons"
+label = "X2 and X3 weapon banks"
+description = "In the Start menu, press L1 + R1 or L2 + R2 to cycle X4, X2 and X3. Select with Cross. All eight weapons in each extra bank are available immediately. Hold Fire and release for a charged shot. Sprites by Starblue3."
+type = "boolean"
+default = false
