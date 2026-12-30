@@ -185,3 +185,22 @@ X and Zero through intro-stage combat. All 226 digest sets matched from
 tick 0 through tick 7200 inclusive. Both players exited normally. This check
 covers the default co-op configuration. It does not establish compatibility
 across machines or platforms. Linux remains at revision 2.
+
+## Windows classic armor playtests, 2026-12-30
+
+Windows profile revision 4 uses MinGW GCC 15.2.0, psxrecomp `c446068e`,
+the bundled OpenBIOS and execution identity
+`7165ec31350c34a1c3fc3598b3714e927185107a81324c922473af4ddca91f8b`.
+
+| Co-op loadout | Game commit | Windows 1.0.39 playtest ZIP SHA-256 |
+| --- | --- | --- |
+| Giga Armor | `7341b83` | `c66095e0e370029f05bf9e455349e73eac91a912ce8de8f6aaac93e814798c94` |
+| Max Armor with Gold Hyper Chip | `5e9564e` | `0d3d9dd4100eb5ae17691b9815a3c003d89ebd0ebf64895e0940917d0d951405` |
+
+Each session ran two isolated copies of the same package on one Windows
+PC with direct LAN over localhost, delay sync and two ticks of input delay.
+Separate pad scripts drove X and Zero in the intro stage. All 226 recorded
+digest sets matched between peers from tick 0 through 7200 in each session.
+Both peers exited normally in both sessions. The second build also limits
+upward dashes at the top of fixed-height rooms. These results cover
+same-build Windows play only. Linux remains at revision 2.
