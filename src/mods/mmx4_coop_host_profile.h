@@ -21,9 +21,9 @@
 #else
 #define MMX4_HOST_PROFILE "mmx4.win64.enhanced.release"
 #define MMX4_HOST_ABI "win64-mingw-gcc15.2.0"
-#define MMX4_HOST_REVISION 3u
-#define MMX4_HOST_POLICY_VERSION "/v3"
-#define MMX4_HOST_EXECUTION "d997b5b13eee93ed9adf95135819e7f8f5fb4285860278ae5990b2242afdecd2"
+#define MMX4_HOST_REVISION 4u
+#define MMX4_HOST_POLICY_VERSION "/v4"
+#define MMX4_HOST_EXECUTION "7165ec31350c34a1c3fc3598b3714e927185107a81324c922473af4ddca91f8b"
 #endif
 /* The exact simulation those players ran: docs/COOP_NETPLAY_EVIDENCE.md. The
  * values change with the engine pin and with compiled title code; qualify the

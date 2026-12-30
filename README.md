@@ -69,6 +69,29 @@ weapons remain available through normal progression.
 [Light Armor sprites by Starblue3](https://www.deviantart.com/starblue3/art/Light-Armor---Megaman-X-Style-PS1-Sprites-1128731466)
 are included with the mod. See the [art credits](mods/preloaded/packages/mmx4.light-armor/1.0.0/CREDITS.md).
 
+## Giga Armor and Max Armor
+
+Choose one armor in **Mods** and use **OpenGL**. X starts fully equipped in
+solo or co-op. Each set keeps X4's weapons and menu portraits. Turning it
+off restores the armor you earned in X4. Zero keeps his usual moves.
+
+| Armor | Move | Controls with the X Buster selected |
+| --- | --- | --- |
+| Both | Air dash | Press Dash in midair. |
+| Both | Double shot | Hold Fire to full charge, release, then tap Fire again within three seconds. |
+| Giga | Shoryuken | At full health on the ground, press Forward, Down, then Down-Forward with Fire. |
+| Giga | Giga Crush | Press Up and Fire together when the gauge is full. Enemy projectiles refill it. |
+| Max | Cross Charge | Fire the second shot quickly on the same line so it catches the first. |
+| Max | Z-Saber | Press Fire once more after the second shot to slash and send out a wave. |
+| Max | Upward dash | Hold Up and press Dash in midair. |
+
+Max Armor raises a temporary barrier after a hit. Its optional **Gold Hyper
+Chip** adds a second air dash, strengthens the barrier and restores health
+while you stand still.
+
+Starblue3 created the included [Giga Armor](mods/preloaded/packages/mmx4.giga-armor/1.0.0/CREDITS.md)
+and [Max Armor](mods/preloaded/packages/mmx4.max-armor/1.0.0/CREDITS.md) sprite sheets.
+
 ## Start playing
 
 1. Download the **Windows x64 ZIP** and extract it, or use the **Linux x86_64 AppImage** (glibc 2.38 or newer).

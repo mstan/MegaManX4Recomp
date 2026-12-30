@@ -62,7 +62,7 @@ static int slot(uint32_t actor) {
     if(actor<POOL || actor>=POOL+SLOTS*STRIDE || (actor-POOL)%STRIDE)return -1;
     return (int)((actor-POOL)/STRIDE);
 }
-static int boss(uint32_t actor) {
+int mmx4_armor_target_is_boss(uint32_t actor) {
     if(slot(actor)<0 || !psx_mod_read_byte(actor))return 0;
     unsigned kind=psx_mod_read_byte(actor+1);
     /* Iris's armor absorbs hits to expose its separate vulnerable core. */
@@ -87,7 +87,7 @@ static void trace_contact(const char *reason,uint32_t actor,uint32_t shot,unsign
     if(tracing<0) {
         const char *value=getenv("MMX4_COOP_HIT_TRACE");tracing=value && value[0]=='1';
     }
-    if(!tracing || psx_mod_local_view_scope() || seat>1 || !boss(actor))return;
+    if(!tracing || psx_mod_local_view_scope() || seat>1 || !mmx4_armor_target_is_boss(actor))return;
     unsigned i=(unsigned)slot(actor),b=bank(actor);
     int blade=melee_slot(shot);
     fprintf(stderr,"mmx4.hit cycle=%llu reason=%s scaling=%u separate=%u seat=%u "
@@ -158,7 +158,7 @@ void mmx4_coop_balance_forget(uint32_t actor) {
     }
 }
 int mmx4_coop_balance_hit_allowed(uint32_t actor,unsigned seat) {
-    if(!enabled || !per_player || psx_mod_local_view_scope() || seat>1 || !boss(actor))return 1;
+    if(!enabled || !per_player || psx_mod_local_view_scope() || seat>1 || !mmx4_armor_target_is_boss(actor))return 1;
     if(!immunity[slot(actor)][bank(actor)][seat])return 1;
     psx_mod_counter_add("mmx4.coop.boss-repeat-hit-blocked",1);
     return 0;
@@ -167,7 +167,7 @@ int mmx4_coop_balance_contact_allowed(uint32_t actor,uint32_t shot,unsigned seat
     if(!mmx4_coop_balance_hit_allowed(actor,seat)) {
         trace_contact("private-timer",actor,shot,seat,0);return 0;
     }
-    if(!enabled || !per_player || seat>1 || psx_mod_local_view_scope() || !boss(actor)) {
+    if(!enabled || !per_player || seat>1 || psx_mod_local_view_scope() || !mmx4_armor_target_is_boss(actor)) {
         trace_contact("native-policy",actor,shot,seat,0);return 1;
     }
     int i=melee_slot(shot);if(i<0) {trace_contact("admit-projectile",actor,shot,seat,0);return 1;}
@@ -192,7 +192,7 @@ int mmx4_coop_balance_contact_allowed(uint32_t actor,uint32_t shot,unsigned seat
 int mmx4_coop_balance_project_contact(CPUState *cpu,uint32_t address) {
     uint32_t actor=cpu->gpr[4];
     if(address!=0x8002DE30u || contact_call || !enabled || !per_player || current_actor!=actor ||
-       !mmx4_coop_ready() || psx_mod_local_view_scope() || !boss(actor))return 0;
+       !mmx4_coop_ready() || psx_mod_local_view_scope() || !mmx4_armor_target_is_boss(actor))return 0;
     unsigned i=(unsigned)slot(actor),b=bank(actor),offset=cooldown_offset[i][b];
     uint32_t table=vulnerable_table[i][b];
     /* Only the inspected post-hit rejection table and its live countdown
@@ -224,7 +224,7 @@ unsigned mmx4_coop_balance_flash_ticks(uint32_t actor) {
     /* Rendering can query either local view without advancing simulation.
      * Native collision cleanup uses the earliest ready seat; show the longer
      * private recovery so a still-immune attacker sees the original flash. */
-    if(!enabled || !per_player || !mmx4_coop_ready() || !boss(actor) ||
+    if(!enabled || !per_player || !mmx4_coop_ready() || !mmx4_armor_target_is_boss(actor) ||
        psx_mod_read_byte(actor+4)!=1 || !psx_mod_read_byte(actor+0x5C))return 0;
     const uint8_t *timers=immunity[slot(actor)][bank(actor)];
     return timers[0]>timers[1]?timers[0]:timers[1];
@@ -334,7 +334,7 @@ static void damage(CPUState *cpu,uint32_t address) {
     if(mmx4_coop_ready())trace_contact("native-damage",actor,cpu->gpr[5],
         (unsigned)(mmx4_coop_projected()!=0),cpu->gpr[2]);
 #endif
-    if(!enabled || !mmx4_coop_ready() || psx_mod_local_view_scope() || !boss(actor))return;
+    if(!enabled || !mmx4_coop_ready() || psx_mod_local_view_scope() || !mmx4_armor_target_is_boss(actor))return;
     unsigned hp=psx_mod_read_byte(actor+0x5C),amount=cpu->gpr[2];
     if(!hp || hp>=127 || !amount || amount>255)return;
     /* This site follows SUBU, after the separate damage-multiplier hook. */
@@ -366,7 +366,7 @@ static void cut_web(CPUState *cpu,uint32_t address) {
     /* Web Spider also loses four HP when his supporting web is cut. This
      * authored reaction bypasses ENEMY_HIT and must use the same health scale. */
     if(enabled && mmx4_coop_ready() && !psx_mod_local_view_scope() &&
-       boss(actor) && psx_mod_read_byte(actor+1)==43 &&
+       mmx4_armor_target_is_boss(actor) && psx_mod_read_byte(actor+1)==43 &&
        psx_mod_read_byte(actor+0x5C)>0 && psx_mod_read_byte(actor+0x5C)<127)
         /* This is a delayed web-severing event, not a hit by the current
          * AI target. Keep its environmental penalty independent of which
@@ -391,13 +391,13 @@ static void damage_reaction(CPUState *cpu,uint32_t address) {
     (void)address;
     /* This native strong-hit reaction compares the HP lost in this
      * update. Preserve that attack strength when displayed HP uses halves. */
-    if(enabled && current_actor==cpu->gpr[17] && boss(current_actor) &&
+    if(enabled && current_actor==cpu->gpr[17] && mmx4_armor_target_is_boss(current_actor) &&
        !psx_mod_local_view_scope() && accepted_damage)cpu->gpr[16]=accepted_damage;
 }
 static void cooldown(CPUState *cpu,uint32_t address) {
     uint32_t actor=cpu->gpr[address==0x80080C98u?17:16];
     int index=slot(actor);
-    if(!enabled || index<0 || !mmx4_coop_ready() || psx_mod_local_view_scope() || !boss(actor))return;
+    if(!enabled || index<0 || !mmx4_coop_ready() || psx_mod_local_view_scope() || !mmx4_armor_target_is_boss(actor))return;
     /* Retail BE64..BEA8 restarts Slash's weakness animation for results6/15.
      * Halved recovery admits another hit before phase10 finishes, allowing
      * an endless restart. HP, attack identity and the native damage table

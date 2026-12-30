@@ -6,7 +6,7 @@ author = "mstan, Starblue3 (sprites)"
 description = "Start with the complete Light Armor and keep X4's boss weapons. Light Armor sprites by Starblue3."
 resolver = "declarative"
 save_compatibility = "shared"
-disables = ["mmx4.cheat.ultimate-armor"]
+disables = ["mmx4.cheat.ultimate-armor", "mmx4.giga-armor", "mmx4.max-armor"]
 
 [[target]]
 game_id = "SLUS-00561"

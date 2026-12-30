@@ -1,0 +1,36 @@
+format_version = 15
+id = "mmx4.giga-armor"
+version = "1.0.0"
+name = "Giga Armor"
+author = "mstan, Starblue3 (sprites)"
+description = "Start with the complete Giga Armor and keep X4's boss weapons. Giga Armor sprites by Starblue3."
+resolver = "declarative"
+save_compatibility = "shared"
+disables = ["mmx4.cheat.ultimate-armor", "mmx4.light-armor", "mmx4.max-armor"]
+
+[[target]]
+game_id = "SLUS-00561"
+[target.disc_files]
+"SLUS_005.61" = "dae43d44a9f3176208830ddbba0607bb627ebcd7faf9b36fc03dd0ffda34d2e8"
+
+[[feature]]
+id = "armor"
+name = "Giga Armor"
+description = "Start with X2 Giga Armor. Air dash with Dash. Fully charge the buster, release and tap Fire again. At full health use Forward, Down, Down-Forward + Fire for Shoryuken. Take projectile hits to refill Giga Crush, then press Up + Fire with the buster. Keeps X4 boss weapons. Requires OpenGL. Giga Armor sprites by Starblue3."
+group = "Characters"
+default_enabled = false
+
+[[plugin]]
+feature = "armor"
+id = "mmx4.giga_armor"
+
+[[resource]]
+feature = "armor"
+id = "sprites"
+label = "Giga Armor sprites by Starblue3"
+format = "file"
+default = "assets/giga-armor.png"
+hidden = true
+required = true
+size = 1022333
+sha256 = "705639aa413010f9afded2a27d0fd61be917c9ec5b7749f8178cce5343b334dc"

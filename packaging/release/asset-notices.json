@@ -1,4 +1,24 @@
 {
+  "705639aa413010f9afded2a27d0fd61be917c9ec5b7749f8178cce5343b334dc": {
+    "component": "Giga Armor sprites by Starblue3",
+    "upstream": "https://www.deviantart.com/starblue3",
+    "notices": [
+      {
+        "file": "../../mods/preloaded/packages/mmx4.giga-armor/1.0.0/CREDITS.md",
+        "sha256": "8dd2231ffa7be2e007661355a0b64cc9db67f8d706f62fb78ac7a26914285032"
+      }
+    ]
+  },
+  "3e51fbe4aaf83e6874e9876e4b30447f90f7c18a715cda69a26dc95f8b0f0dd0": {
+    "component": "Max Armor sprites by Starblue3",
+    "upstream": "https://www.deviantart.com/starblue3",
+    "notices": [
+      {
+        "file": "../../mods/preloaded/packages/mmx4.max-armor/1.0.0/CREDITS.md",
+        "sha256": "c94d3d62664e731143b5226ebe5a3487ad3e808583564cae210a123d21aa7725"
+      }
+    ]
+  },
   "b2911db98e4c7c3cfe49532f6b069d3b8fa1f654f6f9c6441167cb551aae9dd3": {
     "component": "Light Armor sprites by Starblue3",
     "upstream": "https://www.deviantart.com/starblue3/art/Light-Armor---Megaman-X-Style-PS1-Sprites-1128731466",

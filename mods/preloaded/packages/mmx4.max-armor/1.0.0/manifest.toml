@@ -1,0 +1,44 @@
+format_version = 15
+id = "mmx4.max-armor"
+version = "1.0.0"
+name = "Max Armor"
+author = "mstan, Starblue3 (sprites)"
+description = "Start with the complete Max Armor and keep X4's boss weapons. Max Armor sprites by Starblue3."
+resolver = "declarative"
+save_compatibility = "shared"
+disables = ["mmx4.cheat.ultimate-armor", "mmx4.light-armor", "mmx4.giga-armor"]
+
+[[target]]
+game_id = "SLUS-00561"
+[target.disc_files]
+"SLUS_005.61" = "dae43d44a9f3176208830ddbba0607bb627ebcd7faf9b36fc03dd0ffda34d2e8"
+
+[[feature]]
+id = "armor"
+name = "Max Armor"
+description = "Start with X3 Max Armor and a protective barrier after hits. Use Dash in midair, or Up + Dash to rise. Fully charge the buster, release, tap Fire to combine shots, then tap again for the Z-Saber. Keeps X4 boss weapons. Requires OpenGL. Max Armor sprites by Starblue3."
+group = "Characters"
+default_enabled = false
+
+[[plugin]]
+feature = "armor"
+id = "mmx4.max_armor"
+
+[[resource]]
+feature = "armor"
+id = "sprites"
+label = "Max Armor sprites by Starblue3"
+format = "file"
+default = "assets/max-armor.png"
+hidden = true
+required = true
+size = 1559684
+sha256 = "3e51fbe4aaf83e6874e9876e4b30447f90f7c18a715cda69a26dc95f8b0f0dd0"
+
+[[option]]
+feature = "armor"
+id = "hyper_chip"
+label = "Gold Hyper Chip"
+description = "Golden armor, a second air dash, stronger barrier and health recovery while standing still."
+type = "boolean"
+default = false

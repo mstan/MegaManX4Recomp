@@ -4,6 +4,7 @@
 #include "cpu_state.h"
 #include "mmx4_coop_snapshot.h"
 
+int mmx4_armor_target_is_boss(uint32_t actor);
 void mmx4_coop_audio_reset(void);
 int mmx4_coop_audio_activate(void);
 int mmx4_coop_audio_prepare(unsigned character,const uint8_t *file,uint32_t size,int initialize_guest);

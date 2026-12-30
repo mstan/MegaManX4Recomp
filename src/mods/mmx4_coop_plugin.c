@@ -1941,6 +1941,8 @@ static void activate(void) {
     hud_side_by_side=psx_mod_current_option_value("hud_layout",layout,sizeof layout) &&
         !strcmp(layout,"side_by_side");
     ultimate_armor_x=!psx_mod_feature_active("mmx4.light-armor","armor") &&
+        !psx_mod_feature_active("mmx4.giga-armor","armor") &&
+        !psx_mod_feature_active("mmx4.max-armor","armor") &&
         psx_mod_current_option_value("ultimate_armor_x",ultimate,sizeof ultimate) &&
         !strcmp(ultimate,"true");
     black_zero=psx_mod_current_option_value("black_zero",black,sizeof black) && !strcmp(black,"true");
@@ -2011,6 +2013,8 @@ PSX_MOD_CONSTRUCTOR(mmx4_register_coop) {
     psx_mod_register_savestate_plugin(ID,snapshot_resources_restored);
     static const PSXModNetplayContentFeature shared_content[] = {
         {"mmx4.light-armor", "armor"},
+        {"mmx4.giga-armor", "armor"},
+        {"mmx4.max-armor", "armor"},
         {"mmx4.localization", "translation"},
         {"mmx4.japanese-fmvs", "japanese-fmvs"},
     };
