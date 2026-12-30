@@ -473,7 +473,19 @@ int pose(unsigned a) {
         }
         return Idle;
     }
-    if(armor!=Set::Light) {
+    // Charged Rising Fire has its own action. The graphic, not the
+    // subanimation phase, distinguishes launch, ascent and recovery.
+    if(action==40 && byte(a+0x93)==4) {
+        switch(g) {
+        case 81: return isGiga()?int(giga::Uppercut):Special+6;
+        case 67: return isGiga()?giga::Uppercut+1:Crouch+1;
+        case 100:return isGiga()?giga::Uppercut+3:Jump+1;
+        case 101:return isGiga()?giga::Uppercut+5:int(sheetCount);
+        case 102:return isGiga()?giga::Uppercut+6:Jump+3;
+        default: return isGiga()?giga::Uppercut+7:Jump+4;
+        }
+    }
+    if(a==Player && armor!=Set::Light) {
         if(state(Casting) && state(LastType)==RisingPunch)
             return giga::Uppercut+std::min(7u,2+(34-state(Casting))/4);
         if(state(Casting) && state(LastType)==GigaCrush)
@@ -503,7 +515,7 @@ int pose(unsigned a) {
         }
         if(isGiga() && action==39 && byte(a+0x93)==4 && g!=231)return giga::UpFire;
     }
-    if(armor==Set::Light && action<=5) {
+    if(a==Player && armor==Set::Light && action<=5) {
         if(state(Pending))return Hadouken+(state(Pending)>5?0:1);
         if(state(Casting))return Hadouken+(state(Casting)>3?2:3);
         if(state(LastType) && fire && !byte(a+0x92) && action==2)return Idle;
@@ -575,10 +587,11 @@ void palettes() {
 // Each quarter uses the same pixel scale and ordering as the sprite sheet.
 Frame frameAt(unsigned index) {
     if(index<sheetCount)return sheet[index];
+    if(!isGiga())return {0,0,40,66,20,37}; // Rising Fire, assembled in resolve()
     if(index<sheetCount+RingCount)return {0,0,128,128,0,0};
     return {0,0,32,5,16,36};
 }
-unsigned bankStride() {return sheetCount+(isGiga()?RingCount+CrushCapacity+1:0);}
+unsigned bankStride() {return sheetCount+(isGiga()?RingCount+CrushCapacity+1:1);}
 void effectTile(unsigned index,uint16_t* tile) {
     if(index<RingCount) {
         int r=ringRadius(index);
@@ -600,20 +613,34 @@ int resolve(uint16_t id) {
     unsigned n=id-Base,variant=n/bankStride(),index=n%bankStride();
     auto f=frameAt(index);
     std::array<uint16_t,128*128> tile{};
-    if(index>=sheetCount)effectTile(index-sheetCount,tile.data());
+    const bool uppercut=!isGiga() && index==sheetCount;
+    const unsigned poseIndex=uppercut?Exit+3:index;
+    if(isGiga() && index>=sheetCount)effectTile(index-sheetCount,tile.data());
     else for(int y=0;y<f.h;++y)for(int x=0;x<f.w;++x) {
-        auto p=image.rgba.data()+((f.y+y)*image.width+f.x+x)*4;
+        int u=f.x+x,row=f.y+y;
+        if(uppercut) {
+            // Light and Max have the raised fist in their victory poses.
+            // Join it at the belt to the tucked legs of the jump, keeping
+            // the trailing glove in front. Both sheets use the same grid.
+            if(y<32 || (x>=25 && y<36)) {
+                u=sheet[Exit+3].x+x;row=sheet[Exit+3].y+y;
+            } else {
+                if(x<9 || x>=9+sheet[Jump+3].w)continue;
+                u=sheet[Jump+3].x+x-9;row=sheet[Jump+3].y+y-6;
+            }
+        }
+        auto p=image.rgba.data()+(row*image.width+u)*4;
         unsigned rgb=(p[0]<<16)|(p[1]<<8)|p[2];
         if(!p[3] || rgb==(isMax()?0x1B5999u:0x00599Du) || rgb==0x00702A || rgb==0x00A74F || rgb==0x00A742)continue;
-        unsigned pixel=(hyper && index<maxarmor::Muzzle)?maxarmor::gold(rgb):rgb;
+        unsigned pixel=(hyper && poseIndex<maxarmor::Muzzle)?maxarmor::gold(rgb):rgb;
         uint16_t v=((pixel>>19)&31)|((pixel>>6)&992)|((pixel<<7)&31744);
         if(variant>=1 && variant<=8 && armor!=Set::Light) {
-            int color=isMax()?maxarmor::suitIndex(rgb,index):giga::suitIndex(rgb,index);
+            int color=isMax()?maxarmor::suitIndex(rgb,poseIndex):giga::suitIndex(rgb,poseIndex);
             if(color>=0 && color<4)v=suit[variant-1][color];
         } else if(variant>=1 && variant<=8) {
             // The folded-arm and tower windups use a second blue ramp.
             // Restrict it to those poses. 3880D8 is also a buster trail.
-            bool windup=n%Count==Special || n%Count==Special+1 || n%Count==Special+3;
+            bool windup=poseIndex==Special || poseIndex==Special+1 || poseIndex==Special+3;
             int color=rgb==0x182888?3:rgb==0x2048C0?2:rgb==0x3878D8?1:rgb==0x4898E8?0:-1;
             if(windup) {
                 if(rgb==0x2040A8 || rgb==0x3A42A7)color=3;
@@ -649,7 +676,7 @@ struct Layer {
     void draw(unsigned index,int px,int py,unsigned variant=0,uint32_t tint=0x808080,int tailLength=128) {
         if(index>=bankStride() || variant>=Variants)return;
         auto f=frameAt(index);
-        int scale=index>=sheetCount && index<sheetCount+RingCount?RingScale:1;
+        int scale=isGiga() && index>=sheetCount && index<sheetCount+RingCount?RingScale:1;
         int x=px-dx-(mirror?f.w-f.originX:f.originX)*scale;
         int y=py-dy-(flip?f.h-f.originY:f.originY)*scale;
         // Grow the trailing pixels out of the muzzle without moving the core.
@@ -706,7 +733,9 @@ void renderClassicShot(Layer& layer,unsigned a,int x,int y,unsigned age) {
 }
 void renderClassicBody(Layer& layer,int p,int x,int y,unsigned tick,unsigned charge) {
     if(isGiga()) {
-        if(p>=giga::Uppercut+2 && p<=giga::Uppercut+5)
+        // X4 already attaches its own flames to charged Rising Fire.
+        if(state(Casting) && state(LastType)==RisingPunch &&
+           p>=giga::Uppercut+2 && p<=giga::Uppercut+5)
             layer.draw(giga::Flame+p-giga::Uppercut-2+(p==giga::Uppercut+5?tick%5:0),x,y);
         if(state(ShowEnergy) || (half(Player+0x7C)&4))
             layer.draw(sheetCount+RingCount+state(Energy),x,y);
@@ -778,7 +807,9 @@ bool render(uint32_t a) {
     if(half(a+0x42)&0x8000)variant=10;
     unsigned charge=variant==0?byte(Player+0x94):0,tick=word(0x80141BD8);
     uint32_t tint=charge && (tick&4)?(charge>=18?0xDD99FF:0xFFE8A0):0x808080;
-    int index=a==Player?pose(a):Idle;
+    // The charged Soul Body double is a second X actor with its own
+    // graphic, phase, firing timers and facing. Only X owns armor effects.
+    int index=pose(a);
     if(a==Player && state(Stored) && !variant && (tick&4))
         tint=state(Stored)==Second?0xFFB0FF:0xA0FF99;
     if(a==Player && state(Casting) && state(LastType)==RisingPunch)layer.mirror=!state(CastDir);
