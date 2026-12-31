@@ -1231,18 +1231,6 @@ static int world_draw_visible(void) {
      * frontend backdrops; neither may inherit a partner world sprite. */
     return phase==0 || (phase==2 && psx_mod_read_byte(0x801754A5u)<5);
 }
-/* X is the sole owner of armor meters. Match the native life bar's
- * seat and the shared-camera layout without projecting the player again. */
-int mmx4_coop_x_hud(int* x,int* y) {
-    if(!mmx4_coop_ready())return psx_mod_read_byte(PLAYER+2)==0;
-    unsigned owner=counterpart==0;
-    if(split_views && psx_mod_local_view_scope())return local_view_seat==owner;
-    if(owner) {
-        *x+=hud_side_by_side?56:0;
-        *y+=hud_side_by_side?0:104;
-    }
-    return 1;
-}
 static int coop_hud(CPUState *cpu,uint32_t address) {
     if(hud_call || projected || !mmx4_coop_ready() || !world_draw_visible())return 0;
     if(psx_mod_read_byte(PLAY+1)==2)psx_mod_counter_add("mmx4.coop.pause-world-hud-draws",1);

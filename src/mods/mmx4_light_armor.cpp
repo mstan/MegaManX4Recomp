@@ -474,6 +474,7 @@ int pose(unsigned a) {
     bool fire=byte(a+0x91)||byte(a+0x92);
     if(a==Player && banks && kit.bank && kit.weapon && playable()) {
         fire=kit.firing || kit.timer;
+        if(kit.standing && !fire && !kit.left && !kit.right && action<=8)return Idle;
         if(kit.timer && (kit.pose<Fire || kit.pose>Fire+2 || action==2))return kit.pose;
         if(kit.firing && action==2)return Fire+std::min(2,(13-kit.firing)/4);
     }
@@ -596,6 +597,7 @@ void palettes() {
     if(!psx_mod_read_disc_file("ARC/PL00_U.ARC",buf.data(),size,&size) ||
        !mmx4_coop_arc_asset(buf.data(),size,0,&color) || color.type!=9 || color.size<0x400)
         throw std::runtime_error("Invalid X palette");
+    if(banks)menuFont(buf.data(),size);
     for(int w=0;w<8;++w)for(int i=0;i<4;++i) {
         auto p=color.data+0x60+w*128+2*(12+i);
         suit[w][i]=(p[0]|(p[1]<<8))&32767;
@@ -704,11 +706,10 @@ struct Layer {
             dx=int16_t(half(camera+10));dy=int16_t(half(camera+14));
         }
     }
-    void draw(unsigned index,int px,int py,unsigned variant=0,uint32_t tint=0x808080,int tailLength=128,int width=128) {
+    void draw(unsigned index,int px,int py,unsigned variant=0,uint32_t tint=0x808080,int tailLength=128) {
         bool extra=banks && fxValid(index);
         if(!extra && (index>=bankStride() || variant>=Variants))return;
         auto f=extra?fxFrame(index):frameAt(index);
-        f.w=std::min(f.w,width);
         int scale=isGiga() && index>=sheetCount && index<sheetCount+RingCount?RingScale:1;
         int x=px-dx-(mirror?f.w-f.originX:f.originX)*scale;
         int y=py-dy-(flip?f.h-f.originY:f.originY)*scale;
@@ -755,12 +756,38 @@ void bankMenuDraw(CPUState*,uint32_t) {
     if(!banks || !kit.bank || !xActive() || byte(Menu+5)>=5 || !psx_mod_texture_banks_supported())return;
     Layer l(Player);l.layer=3;l.dx=l.dy=0;l.mirror=l.flip=false;
     l.tail=0x8013BC40+128*l.buffer+0x14;
-    for(int i=0;i<10;i++) {
-        int x=33+128*(i&1),y=25+24*(i/2);
-        int style=byte(Menu+0x14)==i?2:i==(kit.weapon?kit.weapon+1:0)?1:0;
-        l.draw(Labels+30*(kit.bank-1)+3*i+style,x,y);
-        int width=i<2?96:(kit.energy[kit.bank-1][i-2]*96+Full-1)/Full;
-        if(i!=1 && width)l.draw(Labels+60,x+25,y+3,0,0x808080,128,width);
+    // X4's menu builder (80017340) has already drawn the native slots,
+    // frames and empty tracks. Edit only this view's packet pool before DMA.
+    uint32_t start=0x801499C8+0xA000*l.buffer,end=word(Scratch+0x100);
+    if(end<=start || end>start+0xA000)return;
+    for(uint32_t p=start;p<end;p+=40) {
+        int x=half(p+8),y=half(p+10);
+        if(byte(p+7)==0x7D) {
+            int clut=half(p+14);
+            bool text=clut==0x7904 || clut==0x7905;
+            // CLUT rows are spaced 64 palettes apart. Weapon icons
+            // straddle rows 0x1E4 and 0x1E5 in both activation states.
+            bool icon=clut==0x790E || clut==0x790F || (clut>=0x7940 && clut<=0x7945) ||
+                      (clut>=0x7948 && clut<=0x794F);
+            if(y>=52 && y<=128 && (text || icon))
+                put(p+3,0); // skip the old sprite, retain its ordering link
+            if(kit.weapon && byte(Menu+0x14)!=0) {
+                if(y==32 && text)put16(p+14,0x7904);
+                if(y==28 && clut==0x7946)put16(p+14,0x790C);
+            }
+        } else if(byte(p+7)==0x28 && (x==60 || x==188) && y>=51 && y<=123 && (y-51)%24==0) {
+            int i=(y-51)/12+(x==188);
+            int width=(kit.energy[kit.bank-1][i]*96+Full-1)/Full;
+            if(!width)put(p+3,0);
+            else {
+                put16(p+12,x+width-1);
+                put16(p+20,half(p+16)+width-1);
+            }
+        }
+    }
+    for(int i=0;i<8;i++) {
+        bool lit=byte(Menu+0x14)==i+2?(word(0x80141BD8)&16)!=0:kit.weapon==i+1;
+        l.draw(Labels+16*(kit.bank-1)+2*i+lit,36+128*(i&1),52+24*(i/2));
     }
 }
 // Draw once per world pass, even during a player blink or P2 projection.
@@ -771,20 +798,41 @@ void bankWorldDraw(CPUState*,uint32_t) {
     l.layer=0;l.dx=sx(0x801419B0);l.dy=sy(0x801419B0);
     for(auto& b:kit.shots)if(b.active && b.frame>=0 && b.frame<int(FxStride)) {
         l.mirror=b.flipX;l.flip=b.flipY;
+        if(kit.bank==1 && b.kind==x2::Chain) {
+            x2::drawChain(b,[&](int frame,int x,int y){l.draw(Fx+frame,x,y);});
+        } else if(kit.bank==1 && b.kind==x2::Slicer && b.frame==x2::Blade) {
+            // The three values of each crescent are trail intensities.
+            // Rotate both halves together through broad and edge-on views.
+            for(int age=2;age>=0;--age) {
+                int pos=age==1?b.c:b.e;
+                if(age && !pos)continue;
+                int x=age?int16_t(pos):b.X(),y=age?int16_t(unsigned(pos)>>16):b.Y();
+                int phase=((b.age-2*age)/2)&3;
+                int base=(phase&1?x2::Edge:x2::Blade)+age;
+                int gap=phase&1?1:6;
+                l.mirror=bool(b.flipX)^bool(phase&2);l.flip=false;
+                l.draw(Fx+base,x,y-gap);
+                l.draw(Fx+base+3,x,y+gap);
+            }
+            continue;
+        } else if(kit.bank==2 && b.kind==x3::Node && b.age>8) {
+            l.draw(Fx+FxStride+x3::Zap+(b.age/3)%3,b.X(),b.Y());
+        } else if(kit.bank==2 && b.kind==x3::Discharge) {
+            if(b.age<=18) {
+                int x=b.X()-b.a*b.rx,y=b.Y()-(b.a?1:-1)*b.b*b.ry;
+                l.draw(Fx+FxStride+x3::Zap+(b.age/3)%3,x,y);
+                l.draw(Fx+FxStride+x3::Ball+(b.age/2)%4,x,y);
+            }
+            if(b.a || b.ry<48) {
+                l.draw(Fx+FxStride+b.frame,b.X(),b.Y());
+                continue;
+            }
+            l.draw(Fx+FxStride+b.frame,b.X(),b.Y()+b.b*23);
+            l.mirror=true;
+            l.draw(Fx+FxStride+b.frame,b.X(),b.Y()-b.b*23);
+            continue;
+        }
         l.draw(Fx+FxStride*(kit.bank-1)+b.frame,b.X(),b.Y());
-    }
-    int x=12,y=12;
-    if(!mmx4_coop_x_hud(&x,&y) || byte(0x801721C1) || !byte(0x801721DF))return;
-    l.layer=3;l.dx=l.dy=0;l.mirror=l.flip=false;
-    int ammo=kit.energy[kit.bank-1][kit.weapon-1];
-    int width=(ammo*96+Full-1)/Full;
-    int label=Labels+30*(kit.bank-1)+3*(kit.weapon+1)+1;
-    if(kit.show) {
-        l.draw(label,x,y);
-        if(width)l.draw(Labels+60,x+25,y+3,0,0x808080,128,width);
-    } else {
-        l.draw(label,x,y,0,0x808080,128,23);
-        if(width)l.draw(Labels+60,x+2,y+18,0,0x808080,128,(width+4)/5);
     }
 }
 void renderClassicShot(Layer& layer,unsigned a,int x,int y,unsigned age) {
@@ -877,8 +925,8 @@ bool render(uint32_t a) {
     if(half(a+0x42)&0x8000)variant=10;
     unsigned charge=variant==0?byte(Player+0x94):0,tick=word(0x80141BD8);
     uint32_t tint=charge && (tick&4)?(charge>=18?0xDD99FF:0xFFE8A0):0x808080;
-    if(a==Player && kit.bank && kit.weapon && kit.charge>=16 && (tick&4))
-        tint=kit.charge>=80?0xFF99FF:0xFFE8A0;
+    if(a==Player && kit.bank && kit.weapon && kit.charge>=25 && (tick&4))
+        tint=kit.charge>=90?0xFF99FF:0xFFE8A0;
     // The charged Soul Body double is a second X actor with its own
     // graphic, phase, firing timers and facing. Only X owns armor effects.
     int index=pose(a);
@@ -886,6 +934,11 @@ bool render(uint32_t a) {
         tint=state(Stored)==Second?0xFFB0FF:0xA0FF99;
     if(a==Player && state(Casting) && state(LastType)==RisingPunch)layer.mirror=!state(CastDir);
     layer.draw(index,x,y,variant,tint);
+    if(a==Player && kit.bank && kit.weapon && kit.charge>=25) {
+        Layer aura=layer;
+        aura.mirror=(tick&4)!=0;aura.flip=(tick&8)!=0;
+        aura.draw(Fx+x2::Aura+(kit.charge>=90?2:0),x,y-3);
+    }
     if(a==Player && armor!=Set::Light)renderClassicBody(layer,index,x,y,tick,charge);
     else if(a==Player) {
         if(charge==9 || charge==18)
@@ -941,8 +994,8 @@ template<Set selected> void activate() {
            unsigned(f.x+f.w)>image.width || unsigned(f.y+f.h)>image.height)
             throw std::runtime_error("Invalid armor frame "+std::to_string(i));
     }
-    palettes();
     initBanks();
+    palettes();
     data=psx_mod_alloc_guest_memory(Bytes,16);
     packets=psx_mod_alloc_texture_packet_memory(4*Arena,16);
     if(!data || !packets)throw std::runtime_error("Classic armor memory unavailable");

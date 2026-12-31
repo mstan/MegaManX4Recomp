@@ -97,8 +97,8 @@ and [Max Armor](mods/preloaded/packages/mmx4.max-armor/1.0.0/CREDITS.md) sprite 
 Enable **X2 and X3 weapon banks** under Light, Giga or Max Armor in Mods.
 Gold Hyper Chip works with both banks too. The option starts off.
 
-Press **Start**, then press **L1 + R1** or **L2 + R2** together to cycle
-through X4, X2 and X3. Highlight a weapon, press **Cross**, then press
+Press **Start**, then tap **R1** to cycle X4, X2 and X3 or **L1** to go back.
+**R2** and **L2** work the same way. Highlight a weapon, press **Cross**, then press
 **Start** to resume. Tap either weapon switch button in play to cycle
 within the chosen bank. Select X Buster to use the equipped armor's moves.
 In split-screen co-op only X's menu changes.

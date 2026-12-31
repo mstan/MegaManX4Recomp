@@ -61,6 +61,6 @@ sha256 = "3e51fbe4aaf83e6874e9876e4b30447f90f7c18a715cda69a26dc95f8b0f0dd0"
 feature = "armor"
 id = "classic_weapons"
 label = "X2 and X3 weapon banks"
-description = "In the Start menu, press L1 + R1 or L2 + R2 to cycle X4, X2 and X3. Select with Cross. All eight weapons in each extra bank are available immediately. Hold Fire and release for a charged shot. Sprites by Starblue3."
+description = "In the Start menu, tap L1 for the previous bank or R1 for the next (X4, X2, X3). L2 and R2 work individually too. Select with Cross. All eight weapons in each extra bank are available immediately. Hold Fire and release for a charged shot. Sprites by Starblue3."
 type = "boolean"
 default = false

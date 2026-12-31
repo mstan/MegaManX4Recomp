@@ -5,6 +5,7 @@
 #include "mmx4_coop_snapshot.h"
 
 int mmx4_armor_target_is_boss(uint32_t actor);
+void mmx4_armor_freeze_actor(CPUState *cpu);
 void mmx4_coop_audio_reset(void);
 int mmx4_coop_audio_activate(void);
 int mmx4_coop_audio_prepare(unsigned character,const uint8_t *file,uint32_t size,int initialize_guest);
@@ -32,7 +33,6 @@ int mmx4_coop_ready(void);
 void mmx4_coop_development_mask_pad(void);
 int mmx4_coop_projected(void);
 int mmx4_coop_split_views(void);
-int mmx4_coop_x_hud(int* x,int* y);
 /* Presentation-only palette correction inside the local-render transaction. */
 void mmx4_coop_split_local_explosion_palette(CPUState *cpu,const uint8_t camera[0xFC]);
 int mmx4_coop_both_door_players(void);

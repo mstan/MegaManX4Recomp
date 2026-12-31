@@ -31,8 +31,8 @@ enum Graphic {
     Link = 67, Pulse = 70, Projector = 75, Flash = 88, Pod = 92,
     Well = 100, Invert = 108, Ice = 115, Seed = 120, Spike = 129,
     Guard = 134, Shards = 142, Block = 146, Drill = 150, Auger = 158,
-    Exhaust = 163,
-    FrameCount = 167
+    Exhaust = 163, Fork = 167, ShortFork = 170,
+    FrameCount = 171
 };
 
 constexpr Frame frames[] = {
@@ -136,12 +136,14 @@ constexpr Frame frames[] = {
     // Exhaust
     art(3243, 2143, 15, 7), art(3261, 2141, 24, 11), art(3288, 2138, 15, 17),
     art(3306, 2140, 9, 13),
+    // Outgoing lightning uses a shallower angle than the triangle.
+    art(2906,1939,87,51), art(2994,1939,89,53), art(3192,1938,26,55), art(2856,1939,46,32),
 };
 static_assert(sizeof(frames) / sizeof(Frame) == FrameCount);
 
 enum Kind {
     AcidBall, Droplet, Sticky, Attached, LockOn, Bee,
-    Node, Arc, Slam, GroundBolt, Boomerang, Grapple, Salvo,
+    Node, Arc, Discharge, Slam, GroundBolt, Boomerang, Grapple, Salvo,
     Turret, Pellet, Singularity, Arrow, Falling, Trap, ArmIce,
     FloatIce, SmallDrill, ArmDrill, Animation
 };
@@ -217,14 +219,14 @@ inline void fire(Arsenal& s, int weapon, bool charged) {
             // A second tap inverts the live triangle.
             int sign = 1;
             for (auto& p : s.shots) {
-                if (!p.active || (p.kind != Node && p.kind != Arc) || p.age >= 42) continue;
+                if (!p.active || (p.kind != Node && p.kind != Arc) || p.age >= 76) continue;
                 sign = -p.b;
                 p.active = 0;
             }
             s.cast(Special + 5, 10);
             for (int i = 0; i < 6; ++i) {
                 auto* p = s.spawn(Triad, false, i < 3 ? Node : Arc, s.px, s.py,
-                                  0, 0, i < 3 ? 90 : 42, -1, 12, 12, 3);
+                                  0, 0, 76, -1, 12, 12, i < 3 ? 3 : 0);
                 if (!p) break;
                 p->a = i % 3 - 1;
                 p->b = sign;
@@ -449,26 +451,56 @@ inline void lightning(Arsenal& s, Bolt& b) {
         if (t % 4 == 0) effect(s, b, b.X(), b.Y(), Zap, 3, 2);
         return;
     }
-    const int side = b.a, sign = b.b;
-    if (b.kind == Arc) {
-        if (t < 7) return;
-        place(b, s.px + side*23, s.py + (side ? -7 : 33)*sign);
-        b.flipX = side > 0;
-        b.flipY = sign < 0;
-        b.frame = (side ? Diagonal : Horizontal) + (t/2) % 4;
-        b.rx = side ? 12 : 45;
-        b.ry = side ? 25 : 7;
-        b.damage = 2;
-    } else if (t < 42) {
-        const int k = std::min(t + 1, 7);
-        place(b, s.px + side*46*k/7, s.py + sign*(side ? 33 : -47)*k/7);
-        b.frame = t < 10 ? Ball + (t / 2) % 4 : Zap + (t / 3) % 3;
-        b.vx = side * 1120;
-        b.vy = sign * (side ? 620 : -1280);
-    } else {
-        b.frame = Spark + (t/2) % 4;
-        advance(b);
+    const int side=b.a,sign=b.b;
+    // $01:9AEA, $9B05 and $9B34. Spread for 8 ticks, wait 30,
+    // link for 38. Reuse each node slot (and its contact history) for
+    // the corresponding $01:9D48 bolt, keeping all three in phase.
+    if(b.kind==Node && t+1==b.life) {
+        b.kind=Discharge;
+        b.age=0;
+        b.life=56;
+        // $06:B980 indexes the velocity table at $06:E18E.
+        b.vx=side*0x664;
+        b.vy=sign*(side?0x4cc:-0x800);
+        b.repeat=0;
     }
+    if (b.kind==Discharge) {
+        int t=b.age;
+        if (t<18) {
+            int extent=t<6?3:6;
+            place(b,s.px+side*(46+7*extent),s.py+sign*(side?33+4*extent:-47-8*extent));
+            b.rx=side?7*extent:7;
+            b.ry=side?4*extent:8*extent;
+        } else advance(b);
+        b.frame=side?(t<6?ShortFork:Fork+((t/2)&1)):Fork+2;
+        b.flipX=side<0;
+        b.flipY=sign<0;
+        return;
+    }
+    if (b.kind==Arc) {
+        if (t<38) return;
+        place(b,s.px+side*23,s.py+(side?-7:33)*sign);
+        b.flipX=side>0;
+        b.flipY=sign<0;
+        b.frame=(side?Diagonal:Horizontal)+(t/2)%4;
+        b.rx=side?23:45;
+        b.ry=side?40:7;
+        b.damage=2;
+        return;
+    }
+    int k=std::min(t+1,8);
+    place(b,s.px+side*46*k/8,s.py+sign*(side?33:-47)*k/8);
+    b.frame=Ball+(t/2)%4;
+}
+
+// Reject the empty corners of a diagonal lightning segment.
+inline bool lightningContact(const Bolt& b,int x,int y,int w,int h) {
+    if ((b.kind!=Arc && b.kind!=Discharge) || !b.a)return true;
+    if(!b.rx)return false;
+    int slope=b.a*b.b;
+    int x0=std::clamp(x-b.X()-5,-b.rx,b.rx),x1=std::clamp(x+w-b.X()+5,-b.rx,b.rx);
+    int y0=b.Y()+slope*x0*b.ry/b.rx,y1=b.Y()+slope*x1*b.ry/b.rx;
+    return std::min(y0,y1)<=y+h+5 && std::max(y0,y1)>=y-5;
 }
 
 inline void blades(Arsenal& s, Bolt& b) {
@@ -614,7 +646,6 @@ inline void ice(Arsenal& s, Bolt& b) {
         break;
     case ArmIce:
         if (s.weapon != Frost) { b.active = 0; break; }
-        place(b, s.px + s.dir*46, s.py - 4);
         b.flipX = s.dir < 0;
         b.frame = Guard + (b.age < 12 ? b.age/2 : 6 + (b.age/3)%2);
         s.cast(Fire + 1, 2);
@@ -627,7 +658,6 @@ inline void ice(Arsenal& s, Bolt& b) {
 inline void drill(Arsenal& s, Bolt& b) {
     if (b.kind == ArmDrill) {
         if (s.weapon != Fang) { b.active = 0; return; }
-        place(b, s.px + s.dir*44, s.py - 4);
         b.flipX = s.dir < 0;
         b.frame = Auger + (b.age/2)%5;
         s.cast(Fire + 1, 2);

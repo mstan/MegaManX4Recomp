@@ -19,7 +19,7 @@ struct Arsenal {
     int px,py,dir,up,down,left,right,held,press,ground,weapon,age;
     int water,stage,jump,vy;
     int bank,selected[3],energy[2][8],cooldown,charge,pose,timer,firing;
-    int motion,mx,my,protect,magnet,ax,ay,radius,contact,show;
+    int motion,mx,my,protect,magnet,ax,ay,radius,contact,standing,waitRelease;
     int ice[48],contacts[32][48];
     Bolt *spawn(int w,bool charged,int kind,int x,int y,int vx,int vy,int life,int frame,int rx,int ry,int damage) {
         for(int i=0;i<32;i++)if(!shots[i].active) {
@@ -77,8 +77,12 @@ struct Arsenal {
         if(!solid(sx(a)+dx,sy(a)))put16(a+10,sx(a)+dx);
         if(!solid(sx(a),sy(a)+dy))put16(a+14,sy(a)+dy);
     }
-    void change(int w) {
-        selected[bank]=weapon=w;show=76;
+    void change(CPUState* cpu,int w) {
+        if(charge || byte(Player+0x9D)) {
+            mmx4_coop_call(cpu,0x800384DC,Player,0);
+            waitRelease=1;
+        }
+        selected[bank]=weapon=w;standing=0;
         charge=cooldown=timer=firing=motion=magnet=0;
         std::fill_n(ice,48,0);
         clearCombo();
@@ -88,6 +92,29 @@ struct Arsenal {
     }
 };
 Arsenal kit{};
+int pose(unsigned a);
+struct Point {int x,y;};
+// Barrel lips relative to X's pivot. The three sheets share motion
+// slots, but the cannons have different lengths.
+Point muzzle(int dir) {
+    static constexpr Point run[]={{30,-11},{30,-12},{30,-14},{30,-13},{31,-12},{30,-11},{30,-12},{31,-13},
+                                  {30,-14},{33,-14},{33,-13},{33,-12},{32,-11},{32,-12},{31,-13},{30,-14}};
+    static constexpr Point jump[]={{26,-13},{26,-14},{24,-13},{24,-12},{24,-15},{23,-15},{22,-15},{23,-16},
+                                   {26,-17},{26,-14},{28,-9}};
+    static constexpr Point dash[]={{31,-8},{37,-1},{42,3},{41,3},{42,3},{33,-9},{30,-10},{23,-8},{32,-8}};
+    static constexpr Point wall[]={{31,-17},{25,-15},{25,-13},{26,-13},{26,-14},{27,-15},{26,-15}};
+    int i=pose(Player);
+    Point p={22,isMax()||isGiga()?-11:-10};
+    if(i>=RunFire && i<Jump)p=run[i-RunFire];
+    else if(i>=JumpFire && i<Dash)p=jump[i-JumpFire];
+    else if(i>=DashFire && i<Wall)p=dash[i-DashFire];
+    else if(i>=Wall+7 && i<Crouch)p=wall[i-Wall-7];
+    else if(i==Crouch+2 || i==Crouch+3)p=i==Crouch+2?Point{30,-6}:Point{32,0};
+    else if(i==Ladder+12 || i==Ladder+13)p=i==Ladder+12?Point{24,-12}:Point{23,isMax()?-19:isGiga()?-16:-12};
+    if(isMax())p.x+=2;
+    else if(isGiga() && i>=RunFire && i!=Wall+7 && i!=Ladder+12)--p.x;
+    return {sx(Player)+dir*p.x,sy(Player)+p.y};
+}
 #include "mmx4_x2_weapons.h"
 #include "mmx4_x3_weapons.h"
 const WeaponDef& definition(int bank,int w) {
@@ -134,7 +161,7 @@ void resetBankScene() {
     if(state(Scene)!=byte(0x801721CC) || !byte(Player+0x5C)) {
         kit={};refill();
     }
-    kit.charge=kit.timer=kit.firing=kit.cooldown=kit.protect=kit.motion=kit.magnet=0;
+    kit.waitRelease=kit.standing=kit.charge=kit.timer=kit.firing=kit.cooldown=kit.protect=kit.motion=kit.magnet=0;
     for(auto& b:kit.shots)b.active=0;
     std::fill_n(kit.ice,48,0);
 }
@@ -149,12 +176,13 @@ void sound(CPUState* cpu,int group,int id) {
 void menuInput(CPUState* cpu,uint32_t) {
     if(!banks || !xActive() || psx_mod_local_view_scope() || byte(Menu+5)>2)return;
     auto& s=kit;
-    unsigned held=half(Pad),edge=half(Pad+4);
-    bool toggle=((held&12)==12 && (edge&12)) || ((held&3)==3 && (edge&3));
+    unsigned edge=half(Pad+4);
+    const bool next=edge&10, prev=edge&5;
+    const bool toggle=next!=prev;
     if(toggle) {
         if(!s.bank)s.selected[0]=std::min(8,int(byte(Player+0x93)));
-        s.bank=(s.bank+1)%3;
-        s.change(s.selected[s.bank]);
+        s.bank=(s.bank+(next?1:2))%3;
+        s.change(cpu,s.selected[s.bank]);
         if(!s.bank)put(Player+0x93,s.selected[0]);
         put(Menu+0x14,s.weapon?s.weapon+1:0);put(Menu+5,0);
         put16(Pad+4,0);
@@ -166,8 +194,8 @@ void menuInput(CPUState* cpu,uint32_t) {
     for(int i=0;i<8;++i)put(Menu+0x18+i,s.bank || (byte(Player+0xB9)&(1<<i)));
     if(!s.bank)return;
     int cursor=byte(Menu+0x14);
-    if(cursor<10 && !byte(Menu+5) && edge==0x40) {
-        s.change(std::max(0,cursor-1));
+    if(cursor!=1 && cursor<10 && !byte(Menu+5) && edge==0x40) {
+        s.change(cpu,std::max(0,cursor-1));
         put16(Pad+4,0);
         sound(cpu,0,0x22);
         psx_mod_counter_add("mmx4.bank.select",1);
@@ -191,11 +219,21 @@ void tickWeapons(CPUState* cpu) {
     int keys=half(Player+0x7C),edges=half(Player+0x80);
     bool can=playable();
     if(can && (edges&0x600)) {
-        s.change((keys&0x600)==0x600?0:(s.weapon+((edges&0x200)?1:8))%9);
+        s.change(cpu,(keys&0x600)==0x600?0:(s.weapon+((edges&0x200)?1:8))%9);
         sound(cpu,0,12);
     }
+    if(!(keys&16))s.waitRelease=0;
+    if(s.waitRelease) {
+        keys&=~16;edges&=~16;
+        put16(Player+0x7C,keys);put16(Player+0x80,edges);
+    }
     if(!s.weapon)return;
-    if(s.show)--s.show;
+    if(s.standing && can) {
+        // X4 clears floor contacts in its terrain pass. Restore support
+        // before its next dispatch so normal idle, run and jump can start.
+        put(Player+0x70,byte(Player+0x70)|8);
+        put(Player+0x89,byte(Player+0x89)|8);
+    }
     if(s.timer)--s.timer;
     if(s.firing)--s.firing;
     if(s.cooldown)--s.cooldown;
@@ -210,9 +248,13 @@ void tickWeapons(CPUState* cpu) {
     put16(Player+0x7C,keys&~16);put16(Player+0x80,edges&~16);
     const auto& def=definition(s.bank,s.weapon);
     auto& ammo=s.energy[s.bank-1][s.weapon-1];
-    bool charged=can && !s.held && s.charge>=80;
-    bool spray=s.bank==1 && s.weapon==2 && s.held && s.charge<80;
+    bool charged=can && !s.held && s.charge>=90;
+    bool spray=s.bank==1 && s.weapon==2 && s.held && s.charge<90;
     s.charge=s.held?std::min(90,s.charge+1):0;
+    if(!can && byte(Player+0x9D)) {
+        mmx4_coop_call(cpu,0x800384DC,Player,0);
+        s.waitRelease=1;
+    }
     int cost=charged?def.chargedCost:def.cost;
     if((charged || ((spray || s.press) && !s.cooldown)) && ammo>=cost) {
         int available=0;
@@ -237,7 +279,12 @@ void tickWeapons(CPUState* cpu) {
 }
 void bankMotion() {
     auto& s=kit;
-    if(!banks || !playable())return;
+    if(!banks || !s.bank || !s.weapon)return;
+    s.standing=0;
+    if(!playable())return;
+    // Shot admission has finished. Restore only the held bit for X4's
+    // 80037FF0 charge routine (timer, sound, particles and release stop).
+    if(s.held)put16(Player+0x7C,half(Player+0x7C)|16);
     if(s.motion) {
         // Action dispatch already integrated native movement. Replace that
         // displacement before X4's terrain sweep, preserving its wall gates.
@@ -245,16 +292,33 @@ void bankMotion() {
         put32(Player+12,word(Player+0x1C)+s.my*256);
         put32(Player+0x20,s.mx*256);put32(Player+0x24,-s.my*256);
     }
-    if(s.bank!=1 || s.weapon!=1 || int32_t(word(Player+0x24))>0)return;
-    for(int i=0;i<48;++i)if(s.ice[i]>5) {
-        uint32_t a=Enemies+i*0x9C,r=word(a+0x54);
-        if(!byte(a) || !r)continue;
-        int top=sy(a)+int8_t(byte(r+1));
-        if(std::abs(sx(a)-sx(Player))>byte(r+2)/2+7 ||
-           sy(Player)+21<top || int16_t(half(Player+0x1E))+21>top+2)continue;
+    if(s.bank==2) {
+        int dir=(byte(Player+0x15)&64)?1:-1;
+        for(auto& b:s.shots)if(b.active && (b.kind==x3::ArmIce || b.kind==x3::ArmDrill)) {
+            auto lip=muzzle(dir);
+            int width=x3::frames[b.frame].w;
+            b.flipX=dir<0;
+            b.rx=width/2;
+            b.ry=x3::frames[b.frame].h/2;
+            x3::place(b,lip.x+dir*(b.rx-2),lip.y);
+        }
+        return;
+    }
+    if(s.weapon!=x2::Hunter || int32_t(word(Player+0x24))>0)return;
+    for(auto& b:s.shots)if(b.active && b.kind==x2::Encased && unsigned(b.a)<48 && s.ice[b.a]) {
+        int top=b.Y()-x2::frames[x2::Prism].originY;
+        if(std::abs(b.X()-sx(Player))>29 || sy(Player)+21<top ||
+           int16_t(half(Player+0x1E))+21>top+2)continue;
         put32(Player+12,(top-21)*65536u);put32(Player+0x24,0);
         put(Player+0x89,byte(Player+0x89)|8);
         put(Player+0x70,byte(Player+0x70)|8);
+        int action=byte(Player+5);
+        if((action>=6 && action<=8) || ((action==12 || action==13) && !s.left && !s.right)) {
+            put(Player+5,2);put(Player+6,0);
+            if(!s.left && !s.right)put32(Player+0x20,0);
+        }
+        s.standing=1;
+        break;
     }
 }
 void frozenActor(CPUState* cpu,uint32_t) {
@@ -262,7 +326,7 @@ void frozenActor(CPUState* cpu,uint32_t) {
     if(!banks || !enemy(cpu->gpr[4],i) || kit.ice[i]<=0 ||
        psx_mod_local_view_scope() || !byte(cpu->gpr[4]+0x5C))return;
     // X4 uses this visibility-only dispatch for a paused actor.
-    cpu->gpr[2]=0x8002B3C0;
+    mmx4_armor_freeze_actor(cpu);
 }
 void bankPickup(CPUState* cpu,uint32_t site) {
     if(!banks || !kit.bank || !xActive() || psx_mod_local_view_scope())return;
@@ -307,6 +371,7 @@ void bankCandidate(CPUState* cpu,uint32_t site) {
         if(!b.active || b.damage<=0 || s.contacts[i][n]>s.age)continue;
         int x=std::clamp(b.X(),left,left+w),y=std::clamp(b.Y(),top,top+byte(r+3));
         if(std::abs(b.X()-x)>b.rx || std::abs(b.Y()-y)>b.ry)continue;
+        if(s.bank==2 && b.weapon==x3::Triad && !x3::lightningContact(b,left,top,w,byte(r+3)))continue;
         if(s.bank==2 && b.weapon==x3::Gravity && mmx4_armor_target_is_boss(a))continue;
         s.contact=i+1;
         put32(carrier,0x1201);put(carrier+4,1);put(carrier+0x98,0);
@@ -326,19 +391,22 @@ void bankDamage(CPUState* cpu) {
     bool boss=mmx4_armor_target_is_boss(cpu->gpr[4]);
     cpu->gpr[2]=std::clamp((int(cpu->gpr[2])*b.damage+2)/4,1,127);
     s.contacts[i][n]=b.repeat>0?s.age+b.repeat:0x7fffffff;
+    if(s.bank==2 && b.weapon==x3::Triad && !b.charged)
+        for(int j=0;j<32;++j)if(s.shots[j].active && s.shots[j].weapon==x3::Triad && !s.shots[j].charged)
+            s.contacts[j][n]=std::max(s.contacts[j][n],s.age+16);
     if(s.bank==1)x2::hit(s,b,n,boss);else x3::hit(s,b,n,boss);
     if(!b.pierce)b.active=0;
     psx_mod_counter_add("mmx4.bank.hit",1);
 }
 
 constexpr unsigned Fx=0x3000, FxStride=512, Labels=Fx+2*FxStride;
-constexpr unsigned LabelsEnd=Labels+2*10*3+2;
+constexpr unsigned LabelsEnd=Labels+2*8*2;
 DecodedTextureImage extra[2];
 const DecodedTextureImage& artFor(int bank) {
     return ((bank==1 && isGiga()) || (bank==2 && isMax()))?image:extra[bank-1];
 }
 Frame fxFrame(unsigned index) {
-    if(index>=Labels)return index<Labels+60?Frame{0,0,124,22,0,0}:Frame{0,0,96,4,0,0};
+    if(index>=Labels)return {0,0,116,18,0,0};
     if(index>=Fx+FxStride)return x3::frames[index-Fx-FxStride];
     return x2::frames[index-Fx];
 }
@@ -375,56 +443,109 @@ void initBanks() {
 constexpr uint16_t bgr(unsigned rgb) {
     return ((rgb>>19)&31)|((rgb>>6)&992)|((rgb<<7)&31744);
 }
-void labelTile(unsigned index,uint16_t* t) {
-    // Immutable labels and meter strips. Cursor and equipped highlights
-    // are separate IDs so each view can restore an in-flight menu packet.
-    unsigned k=index-Labels;
-    if(k>=60) {
-        for(int y=0;y<4;++y)std::fill_n(t+y*128,96,y?bgr(0x39DB8B):bgr(0xBDFFBD));
-        return;
+// X4 stores rendered names in six adjoining 16px tiles per slot in
+// PL00_U. Read individual italic letters and both native text palettes
+// directly from the player's pause screen artwork.
+uint16_t letters[2][26][8][10]{};
+int advance[26]{};
+void menuFont(const uint8_t* arc,uint32_t size) {
+    Mmx4Asset pixels{},colors{};
+    if(!mmx4_coop_arc_asset(arc,size,5,&pixels) || pixels.size<32768 ||
+       !mmx4_coop_arc_asset(arc,size,7,&colors) || colors.size<192)
+        throw std::runtime_error("X weapon menu artwork unavailable");
+    struct Glyph {char code; int slot,x,width;};
+    static constexpr Glyph source[]={
+        {'A',7,2,8},{'B',0,12,7},{'C',8,46,7},{'D',8,1,8},
+        {'E',0,41,7},{'F',3,1,7},{'G',2,54,8},{'H',2,19,8},
+        {'I',2,8,4},{'K',1,63,8},{'L',2,1,6},{'M',7,14,9},
+        {'N',1,1,7},{'O',3,14,8},{'P',0,48,7},{'R',0,48,7},
+        {'S',0,27,7},{'T',0,34,7},{'U',0,20,7},{'W',3,54,9},
+        {'V',1,16,8},{'X',0,1,7},{'Y',4,56,8}
+    };
+    for(auto g:source) {
+        int k=g.code-'A';
+        advance[k]=g.width;
+        for(int y=0;y<8;++y)for(int x=0;x<g.width;++x) {
+            // R supplies the loop and stem for P.
+            if(g.code=='P' && y>=5 && x>=3)continue;
+            int dx=x+(7-y)/4;
+            int u=64+96*(g.slot&1)+g.x+dx,v=117+16*(g.slot/2)+y;
+            int ink=(pixels.data[v*128+u/2]>>(4*(u&1)))&15;
+            if(ink<8 || ink>=14)continue;
+            for(int i=0;i<2;++i) {
+                auto c=colors.data+32*(4+i)+ink*2;
+                letters[i][k][y][dx]=(c[0]|(c[1]<<8))&32767;
+            }
+        }
     }
-    int bank=1+k/30,slot=(k/3)%10,style=k%3;
-    const auto* weapon=slot>1?&definition(bank,slot-1):nullptr;
-    unsigned color=weapon?weapon->rgb:bank==1?0x51D8FF:0xFFC150;
-    const char* name=weapon?weapon->name:slot==1?(bank==1?"X2 WEAPONS":"X3 WEAPONS"):"X BUSTER";
-    auto box=[t](int x,int y,int w,int h,unsigned rgb) {
-        for(int i=y;i<y+h;++i)std::fill_n(t+i*128+x,w,bgr(rgb));
+}
+unsigned spriteColor(const DecodedTextureImage& art,int x,int y) {
+    auto p=art.rgba.data()+(y*art.width+x)*4;
+    unsigned rgb=(p[0]<<16)|(p[1]<<8)|p[2];
+    if(!p[3] || rgb==0x1B5999 || rgb==0x00599D || rgb==0x00702A || rgb==0x00A74F || rgb==0x00A742)return 0;
+    return rgb?rgb:1;
+}
+void labelTile(unsigned index,uint16_t* t) {
+    int k=index-Labels,bank=1+k/16,w=(k/2)%8+1,lit=k&1;
+    auto& art=artFor(bank);
+    // Keep fine outlines on miniature projectiles by averaging only
+    // occupied pixels. Compose the multi-part icons inside X4's 16px inset.
+    auto icon=[&](int id,int left,int top,int width,int height) {
+        Frame f=fxFrame(Fx+(bank-1)*FxStride+id);
+        for(int y=0;y<height;y++)for(int x=0;x<width;x++) {
+            int r=0,g=0,b=0,n=0;
+            for(int v=y*f.h/height;v<(y+1)*f.h/height;++v)
+                for(int u=x*f.w/width;u<(x+1)*f.w/width;++u) {
+                    unsigned rgb=spriteColor(art,f.x+u,f.y+v);
+                    if(!rgb)continue;
+                    r+=rgb>>16;g+=(rgb>>8)&255;b+=rgb&255;++n;
+                }
+            if(n) {
+                int scale=lit?256:150;
+                t[(top+y)*128+left+x]=std::max(1,int(bgr(((r*scale/n/256)<<16)|
+                        ((g*scale/n/256)<<8)|(b*scale/n/256))));
+            }
+        }
     };
-    box(0,0,124,22,style==2?0xA4FFF3:style?0x44C678:0x40548D);
-    box(1,1,122,20,style==2?0x244A78:0x172653);
-    box(2,2,19,18,0x0B173A);
-    box(25,3,96,4,0x080F27);
-    if(slot==1)box(25,3,96,4,color);
-    // 5x7 column font at the native 320x240 resolution.
-    static constexpr uint8_t glyph[][5]={
-        {126,17,17,17,126},{127,73,73,73,54},{62,65,65,65,34},{127,65,65,34,28},
-        {127,73,73,73,65},{127,9,9,9,1},{62,65,73,73,122},{127,8,8,8,127},
-        {0,65,127,65,0},{32,64,65,63,1},{127,8,20,34,65},{127,64,64,64,64},
-        {127,2,12,2,127},{127,4,8,16,127},{62,65,65,65,62},{127,9,9,9,6},
-        {62,65,81,33,94},{127,9,25,41,70},{38,73,73,73,50},{1,1,127,1,1},
-        {63,64,64,64,63},{31,32,64,32,31},{63,64,56,64,63},{99,20,8,20,99},
-        {7,8,112,8,7},{97,81,73,69,67},{62,81,73,69,62},{0,66,127,64,0},
-        {66,97,81,73,70},{33,65,69,75,49},{24,20,18,127,16},{39,69,69,69,57},
-        {60,74,73,73,48},{1,113,9,5,3},{54,73,73,73,54}
-    };
-    auto print=[&](int x,int y,char c,int scale,unsigned rgb) {
-        if(c>='a' && c<='z')c-=32;
-        int g=c>='A' && c<='Z'?c-'A':c>='0' && c<='8'?26+c-'0':-1;
-        if(g<0)return;
-        for(int i=0;i<5;++i)for(int j=0;j<7;++j)if(glyph[g][i]&(1<<j))
-            box(x+i*scale,y+j*scale,scale,scale,rgb);
-    };
-    print(7,4,weapon?char('0'+slot-1):slot==1?char('1'+bank):'X',2,color);
-    for(int i=0;name[i] && i<16;++i)print(25+6*i,10,name[i],1,style==2?0xFFFFFF:0xDBE6FF);
+    if(bank==1)switch(w) {
+    case 1: icon(x2::Gem+6,1,1,14,14);break;
+    case 2: icon(x2::Foam+3,1,5,10,10);icon(x2::Foam+7,8,1,7,7);icon(x2::Foam+10,11,10,5,5);break;
+    case 3: icon(x2::Scrap,1,1,14,14);break;
+    case 4: icon(x2::Saw,0,0,16,16);break;
+    case 5: icon(x2::Blade,0,2,16,6);icon(x2::Blade+3,0,8,16,6);break;
+    case 6: icon(x2::Link,0,7,6,3);icon(x2::Hook+1,5,1,11,14);break;
+    case 7: icon(x2::Mine,1,1,14,14);break;
+    case 8: icon(x2::Flame+6,0,1,16,14);break;
+    } else switch(w) {
+    case 1: icon(x3::Glob+2,0,1,12,11);icon(x3::Drop,11,10,5,5);break;
+    case 2: icon(x3::Mine+2,0,1,16,14);break;
+    case 3: icon(x3::Diagonal,2,3,6,10);icon(x3::Horizontal,2,11,12,3);
+            icon(x3::Ball,5,0,6,6);icon(x3::Ball,0,10,6,6);icon(x3::Ball,10,10,6,6);break;
+    case 4: icon(x3::Disc,0,1,16,14);break;
+    case 5: icon(x3::Pulse,1,1,8,8);icon(x3::Pulse+1,8,8,8,8);break;
+    case 6: icon(x3::Well+5,0,0,16,16);break;
+    case 7: icon(x3::Guard+6,1,0,14,16);break;
+    case 8: icon(x3::Drill+5,0,2,16,12);break;
+    }
+    // Use the tighter word spacing of X4's long labels.
+    int pen=20;
+    bool tight=bank==1 && w==1;
+    for(auto p=definition(bank,w).name;*p;++p) {
+        if(*p==' ') {pen+=tight?2:4;continue;}
+        int i=(*p>='a'?*p-'a':*p-'A');
+        for(int y=0;y<8;++y)for(int x=0;x<10 && pen+x<116;++x)
+            if(auto c=letters[lit][i][y][x])t[(9+y)*128+pen+x]=c;
+        pen+=advance[i];
+        if(tight && (i=='T'-'A' || i=='R'-'A'))--pen;
+    }
 }
 void weaponTile(unsigned index,uint16_t* t) {
     if(index>=Labels) {labelTile(index,t);return;}
     const auto& art=artFor(index<Fx+FxStride?1:2);
     auto f=fxFrame(index);
     for(int y=0;y<f.h;++y)for(int x=0;x<f.w;++x) {
-        auto p=art.rgba.data()+((f.y+y)*art.width+f.x+x)*4;
-        unsigned rgb=(p[0]<<16)|(p[1]<<8)|p[2];
-        if(!p[3] || rgb==0x1B5999 || rgb==0x00599D || rgb==0x00702A || rgb==0x00A74F || rgb==0x00A742)continue;
+        unsigned rgb=spriteColor(art,f.x+x,f.y+y);
+        if(!rgb)continue;
         t[y*128+x]=std::max<uint16_t>(1,bgr(rgb));
     }
 }

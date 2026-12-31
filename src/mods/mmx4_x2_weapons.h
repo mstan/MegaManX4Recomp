@@ -29,7 +29,7 @@ enum Art {
     Scrap = 31, Saw = 63, Ring = 69,
     Blade = 76, Rain = 82, Hook = 86, Link = 90,
     Mine = 92, Singularity = 101,
-    Flame = 117, Ember = 126, Jet = 132, End = 136
+    Flame = 117, Ember = 126, Jet = 132, Edge = 136, Glint = 142, WheelStart = 145, Aura = 152, End = 155
 };
 constexpr Frame frames[] = {
     center(2151,1944,23,18), center(2189,1944,16,16), center(2219,1945,13,12),
@@ -81,14 +81,21 @@ constexpr Frame frames[] = {
     center(2708,2393,8,3), center(2720,2391,11,5), center(2735,2390,16,6),
     center(2755,2389,22,8), center(2781,2388,28,9), center(2813,2386,30,11),
     {2607,2418,102,48,98,24}, {2717,2410,117,60,113,30},
-    {2842,2418,102,48,98,24}, {2952,2410,117,60,113,30}
+    {2842,2418,102,48,98,24}, {2952,2410,117,60,113,30},
+    center(2284,2337,40,9), center(2328,2337,40,9), center(2372,2337,40,9),
+    center(2284,2358,40,9), center(2328,2358,40,9), center(2372,2358,40,9),
+    center(2151,2306,25,25), center(2180,2303,24,29), center(2213,2308,48,20),
+    center(2413,2178,8,8), center(2426,2176,12,12), center(2443,2176,12,12),
+    center(2459,2176,12,12), center(2475,2176,12,12), center(2496,2174,16,16),
+    center(2520,2172,20,20),
+    giga::frames[giga::Charge],giga::frames[giga::Charge+1],giga::frames[giga::Charge+2]
 };
 static_assert(sizeof(frames)/sizeof(Frame) == End);
 
 enum Kind {
     Crystal = 1, Encased, Slow, Spray, Orbit, Clump, Fragment,
-    Wheel, Hub, Spoke, Slicer, Falling, Chain, Segment,
-    Bomb, Vortex, FireShot, FireDash, Cinder, Splash, Pulse, Splinter
+    Wheel, Hub, Spoke, Slicer, Falling, Chain,
+    Bomb, Vortex, FireShot, FireDash, Cinder, Splash, Pulse, Splinter, BladeFlash
 };
 
 constexpr int cos32[] = {
@@ -152,7 +159,7 @@ inline void fire(Arsenal& s, int weapon, bool charged) {
         if (charged) {
             s.cast(Special+2,10);
             shot(Hub,0,0,19,Saw,11,11,3);
-        } else shot(Wheel,0x400,0,132,Saw,11,11,strength(5));
+        } else shot(Wheel,0,0,188,WheelStart,11,11,0);
         break;
     case Sonic:
         if (charged) {
@@ -167,16 +174,18 @@ inline void fire(Arsenal& s, int weapon, bool charged) {
             }
         } else {
             for (int i=0;i<2;i++) {
-                auto* b = shot(Slicer,0x300+i*0x80,-0x80,100,Blade+i*3,16,5,strength(4));
-                if (b) { b->a = i; b->y -= i*8*256; }
+                auto* b = shot(Slicer,0x300+i*0x80,-0x80,126,-1,16,7,0);
+                if (b) { b->a=i; b->y-=7*256; }
             }
         }
         break;
     case Strike: {
         for (auto& b : s.shots)
-            if (b.active && (b.kind == Chain || b.kind == Segment)) b.active = 0;
+            if (b.active && (b.kind == Chain)) b.active = 0;
         int speed = charged ? 0x600 : 0x400;
-        auto* b = shot(Chain,speed,(s.down-s.up)*speed,75,Hook,8,10,charged ? 5 : 2);
+        auto lip=muzzle(dir);
+        auto* b=s.spawn(weapon,charged,Chain,lip.x,lip.y,speed*dir,(s.down-s.up)*speed,
+                        75,Hook,8,10,charged?5:2);
         if (b) b->b=s.jump;
         break;
     }
@@ -219,15 +228,17 @@ inline void burst(Arsenal& s, Bolt& b) {
         auto* p = s.spawn(b.weapon,b.charged,Pulse,b.X(),b.Y(),0,0,14,Ring,6,6,b.kind==Hub?0:4);
         if (p) p->pierce = 1;
     }
-    if (b.kind == Spray || b.kind == Orbit || b.kind == Slicer || b.kind == Falling)
+    if (b.kind == Slicer || b.kind == Falling)
+        s.spawn(b.weapon,b.charged,BladeFlash,b.X(),b.Y(),0,0,6,Glint,0,0,0);
+    if (b.kind == Spray || b.kind == Orbit)
         s.spawn(b.weapon,b.charged,Splash,b.X(),b.Y(),0,0,10,Pop,0,0,0);
     b.active = 0;
 }
 
 inline void chain(Arsenal& s, Bolt& b) {
     // b.a is extending (0), pulling X (1) or retracting empty (2).
-    // Keep the links in the shot pool for the duration of the throw.
-    int handX = s.px+21*b.dir, handY = s.py-4;
+    auto hand=muzzle((byte(Player+0x15)&64)?1:-1);
+    int handX=hand.x,handY=hand.y;
     if (!b.a) {
         advance(b);
         if (s.solid(b.X(),b.Y())) b.a = 1;
@@ -238,8 +249,6 @@ inline void chain(Arsenal& s, Bolt& b) {
     const bool release = b.a==1 && s.jump && !b.b;
     b.b=s.jump;
     if (b.c || b.age+1 >= b.life || (b.a && length < 9) || release) {
-        for (auto& link:s.shots)
-            if (link.active && link.kind == Segment) link.active=0;
         if (b.a==2) {
             // The claw retracts to the muzzle. Continue pulling a held
             // pickup the last few pixels into the player's pickup box.
@@ -261,39 +270,38 @@ inline void chain(Arsenal& s, Bolt& b) {
         s.attract(b.X(),b.Y(),28);
         b.x -= x*0x500/length;
         b.y -= y*0x500/length;
-        x = b.X()-handX; y = b.Y()-handY;
-        length = std::max(std::abs(x),std::abs(y));
     }
+    b.dir=(byte(Player+0x15)&64)?1:-1;
     b.frame = Hook + (b.charged ? (b.a==1 ? 2 : 3) : b.a==1 ? 0 : 1);
     s.cast(Fire+1,2);
-    const int links = std::min(22,(length+6)/8);
-    const int frame = Link+(b.charged || std::abs(y)>5);
-    int i=1;
-    for (auto& link:s.shots) {
-        if (!link.active || link.kind!=Segment) continue;
-        if (i>=links) { link.active=0; continue; }
-        link.x=(handX+x*i/links)*256;
-        link.y=(handY+y*i/links)*256;
-        link.frame=frame;
-        ++i;
-    }
-    for (; i<links; ++i)
-        if (!s.spawn(b.weapon,b.charged,Segment,handX+x*i/links,handY+y*i/links,0,0,
-                b.life-b.age,frame,0,0,0)) break;
+}
+
+// Lay out links after native movement, using the very same barrel as
+// the pull calculation. Do not count links as independent projectiles.
+template<class Draw> void drawChain(const Bolt& b,Draw emit) {
+    auto hand=muzzle((byte(Player+0x15)&64)?1:-1);
+    int dx=b.X()-hand.x,dy=b.Y()-hand.y;
+    int count=std::clamp((std::max(std::abs(dx),std::abs(dy))+5)/6,1,40);
+    for(int i=0;i<count;i++)
+        emit(Link+(b.charged || std::abs(dy)>5),hand.x+dx*i/count,hand.y+dy*i/count);
 }
 
 // Rotate a forward direction by a quarter-turn toward the floor on a
 // convex edge, away from it at a wall. Stepping one pixel at a time
 // keeps the teeth against slopes and thin platforms.
 inline void roll(Arsenal& s, Bolt& b) {
-    b.frame = Saw+(b.age/2)%3;
+    // $2F:EDFA, animation $46.0 holds the wheel at its release point
+    // for 27 ticks, spinning faster as the hub forms.
+    int t=b.age;
+    if(t<27) {
+        b.frame=t<12?WheelStart+t/2:t<14?WheelStart+6:
+            Saw+(t<17?0:t<21?2:t<24?1:t<26?0:2);
+        return;
+    }
+    b.damage=strength(5);
+    b.frame=Saw+(t-27)%3;
     if (!b.a) {
-        b.vy = std::min(0x600,b.vy+0x48);
-        b.x += b.vx;
-        if (s.solid(b.X()+11*b.dir,b.Y())) {
-            b.x -= b.vx;
-            b.vx = 0;
-        }
+        b.vy = std::min(0x600,b.vy+0x40);
         if (!s.solid(b.X(),(b.y+b.vy)/256+12)) {
             b.y += b.vy;
             return;
@@ -303,9 +311,11 @@ inline void roll(Arsenal& s, Bolt& b) {
             b.vy-=256;
         }
         b.a = 1;
+        b.e = 30; // $07:8603 spins on contact before tracking terrain
         b.b = b.dir;
         b.c = 0;
     }
+    if(b.e) {--b.e;return;}
     for (int i=0; i<4; ++i) {
         int tx=b.b, ty=b.c, nx=-ty*b.dir, ny=tx*b.dir;
         if (s.solid(b.X()+tx*12,b.Y()+ty*12)) {
@@ -414,15 +424,22 @@ inline void tick(Arsenal& s,Bolt& b) {
         advance(b);
         if (s.solid(b.X(),b.Y())) b.active=0;
         break;
+    case BladeFlash:
+        b.frame=Glint+2-t/2;
+        break;
     case Slicer:
-        b.frame=Blade+b.a*3+(t/2)%3;
-        b.vy=std::min(0x400,b.vy+(b.a ? 8 : 4));
-        if (s.solid(b.X()+(b.vx>0?16:-16),b.Y())) {
-            b.vx=-b.vx; b.flipX=b.vx<0;
+        // $01:9622 releases the pair together after the launch flash.
+        if(t<8) {b.frame=b.a?-1:Glint+std::min(t/3,2);break;}
+        b.damage=strength(4);
+        b.f=b.e;b.e=b.d;b.d=b.c;b.c=b.b;
+        b.b=(b.X()&65535)|(unsigned(b.Y())<<16);
+        b.frame=Blade;
+        b.vy=std::min(0x300,b.vy+(b.a ? 8 : 4));
+        if(s.solid(b.X()+(b.vx>0?16:-16),b.Y())) {
+            b.vx=-b.vx;b.flipX=b.vx<0;
         }
-        if (s.solid(b.X(),b.Y()+(b.vy>0?8:-8))) {
-            b.vy=b.vy>0 ? -0x300 : 0x300;
-            b.flipY=b.vy>0;
+        if(s.solid(b.X(),b.Y()+(b.vy>0?8:-8))) {
+            b.vy=(b.vy>0?-1:1)*std::min(0x300,std::abs(b.vy)+0x80);
         }
         advance(b);
         if (t+1>=b.life) burst(s,b);
