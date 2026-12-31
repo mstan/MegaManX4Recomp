@@ -1,5 +1,15 @@
 # Mega Man X4 Recompiled release notes
 
+## v1.0.40-alpha.2 - Mega Man X weapons
+
+This Windows x64 preview adds all eight original Mega Man X boss weapons to Light, Giga and Max Armor, including Max Armor with the Gold Hyper Chip. All 24 weapons from X1, X2 and X3 are available immediately when you enable the banks. X4 keeps its own unlocks, energy and portraits.
+
+Choose **OpenGL**, enable one classic armor in **Mods** and turn on **X1, X2 and X3 weapon banks**. Press **Start**, then tap **R1** to cycle through X4, X1, X2 and X3 or **L1** to go back. Press **Cross** to equip a weapon and **Start** to resume. The weapon and its energy appear beside X's health. In split-screen co-op, switching banks only changes X's menu.
+
+Try Homing Torpedo, Chameleon Sting, Rolling Shield, Fire Wave, Storm Tornado, Electric Spark, Boomerang Cutter and Shotgun Ice. Each has a normal and charged attack. Hold Fire until X flashes pink, then release. Try jumping onto the sled from charged Shotgun Ice to ride it.
+
+Armor and weapon sprite sheets by [Starblue3](https://www.deviantart.com/starblue3). Each mod includes the full art credits.
+
 ## v1.0.40-alpha.1 - Classic armor and weapons
 
 This Windows x64 preview adds three optional armor sets for X. Choose **OpenGL** and enable one set in **Mods**. X starts fully equipped in solo or co-op.
