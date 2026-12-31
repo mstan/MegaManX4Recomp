@@ -1231,6 +1231,12 @@ static int world_draw_visible(void) {
      * frontend backdrops; neither may inherit a partner world sprite. */
     return phase==0 || (phase==2 && psx_mod_read_byte(0x801754A5u)<5);
 }
+/* The second HUD moves as a unit in Unified. Split uses native coordinates. */
+void mmx4_coop_hud_offset(int *x,int *y) {
+    int shared=!(split_views && psx_mod_local_view_scope());
+    *x=shared && hud_side_by_side?56:0;
+    *y=shared && !hud_side_by_side?104:0;
+}
 static int coop_hud(CPUState *cpu,uint32_t address) {
     if(hud_call || projected || !mmx4_coop_ready() || !world_draw_visible())return 0;
     if(psx_mod_read_byte(PLAY+1)==2)psx_mod_counter_add("mmx4.coop.pause-world-hud-draws",1);
@@ -1241,8 +1247,8 @@ static int coop_hud(CPUState *cpu,uint32_t address) {
     if(psx_mod_read_byte(PLAY+0x1F) && second.body[0]) {
         /* Both layouts share the native left anchor. Own-player Split views
          * use the original position; Unified offsets only the second group. */
-        int offset_x=!own_hud && hud_side_by_side?56:0;
-        int offset_y=!own_hud && !hud_side_by_side?104:0;
+        int offset_x,offset_y;
+        mmx4_coop_hud_offset(&offset_x,&offset_y);
         uint32_t pools[3],base=hud_arena+(psx_mod_read_word(SCRATCH)&1u)*0x8000;
         for(unsigned i=0;i<3;++i) {pools[i]=psx_mod_read_word(SCRATCH+0x108+i*4);psx_mod_write_word(SCRATCH+0x108+i*4,base+i*0x1000);}
         enter_second();

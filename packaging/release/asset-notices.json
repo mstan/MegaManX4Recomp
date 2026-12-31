@@ -5,7 +5,7 @@
     "notices": [
       {
         "file": "../../mods/preloaded/packages/mmx4.giga-armor/1.0.0/CREDITS.md",
-        "sha256": "8dd2231ffa7be2e007661355a0b64cc9db67f8d706f62fb78ac7a26914285032"
+        "sha256": "3e311a127d5bdb6a0611e7037aa5483e90ee7f215fd276248389e8071cb5c5d7"
       }
     ]
   },
@@ -15,7 +15,7 @@
     "notices": [
       {
         "file": "../../mods/preloaded/packages/mmx4.max-armor/1.0.0/CREDITS.md",
-        "sha256": "c94d3d62664e731143b5226ebe5a3487ad3e808583564cae210a123d21aa7725"
+        "sha256": "9cb228cf3ef6ae9578e9117ab65ca88272f401fecbb1d3fd0bc2bafb8bb2bab8"
       }
     ]
   },
@@ -25,7 +25,7 @@
     "notices": [
       {
         "file": "../../mods/preloaded/packages/mmx4.light-armor/1.0.0/CREDITS.md",
-        "sha256": "27b25110eebb47da218f6e3c3592363fe0aaf48024158ce765e3402b3345f7ee"
+        "sha256": "3f5ad79c88dd100d71235fb87cb4a95874fc4d2e99cc9ab7df63029156d1b057"
       }
     ]
   },

@@ -695,6 +695,7 @@ struct Layer {
     uint32_t tail;
     int dx=0,dy=0;
     bool mirror,flip;
+    bool hudIcon=false;
     explicit Layer(unsigned a) {
         buffer=word(Scratch)&1;
         layer=byte(a+0x14);
@@ -710,6 +711,7 @@ struct Layer {
         bool extra=banks && fxValid(index);
         if(!extra && (index>=bankStride() || variant>=Variants))return;
         auto f=extra?fxFrame(index):frameAt(index);
+        if(hudIcon)f.w=f.h=16; // Only the icon at the start of a menu label.
         int scale=isGiga() && index>=sheetCount && index<sheetCount+RingCount?RingScale:1;
         int x=px-dx-(mirror?f.w-f.originX:f.originX)*scale;
         int y=py-dy-(flip?f.h-f.originY:f.originY)*scale;
@@ -718,7 +720,8 @@ struct Layer {
         if(!mirror)x+=trim;
         int m=psx_mod_widescreen_x_margin();
         if(x+f.w*scale < -m-128 || x>448+m || y+f.h*scale < -128 || y>368)return;
-        uint32_t previous=word(tail);
+        // HUD packets prepend to the same list as X4's 80025188 sprites.
+        uint32_t previous=hudIcon?word(0x80142F80)+0x7C:word(tail);
         if(!previous || (previous&0xFFFFFF)==0xFFFFFF)return;
         unsigned n=extra?index:index+variant*bankStride(),id=Base+n;
         if(!resident[n] && !resolve(id))throw std::runtime_error("Classic armor sprite unavailable");
@@ -743,14 +746,51 @@ struct Layer {
                 unsigned v=corners[3*j+k],u=(v&1)*(f.w-trim),t=(v>>1)*f.h;
                 uint32_t code=k==0?(variant==9?0x36:0x34):k==1?(id&255):id>>8;
                 put32(at+4+12*k,tint|(code<<24));
-                put32(at+8+12*k,uint16_t(x+u*scale)|(uint32_t(uint16_t(y+t*scale))<<16));
+                int dx=hudIcon?u*3/4:u*scale,dy=hudIcon?t*3/4:t*scale;
+                put32(at+8+12*k,uint16_t(x+dx)|(uint32_t(uint16_t(y+dy))<<16));
                 put32(at+12+12*k,(mirror?f.w-u:u+trim)|((flip?f.h-t:t)<<8)|(k==1?0x01000000:0));
             }
-            psx_mod_tag_world_primitive(at,layer<3);
+            if(hudIcon)psx_mod_anchor_hud_primitive(at,-1);
+            else psx_mod_tag_world_primitive(at,layer<3);
         }
-        put32(previous,(link&0xFF000000)|(ptr&0xFFFFFF));put32(tail,ptr+40);
+        put32(previous,(link&0xFF000000)|(ptr&0xFFFFFF));
+        if(!hudIcon)put32(tail,ptr+40);
     }
 };
+
+// X4 invokes 80024F5C only when X's own health HUD is visible, including
+// the second player's projected pass. Keep the actual X4 inventory intact.
+int bankHud(CPUState* cpu,uint32_t) {
+    if(!banks || !kit.bank || !kit.weapon || cpu->gpr[4]!=Player ||
+       !xActive() || !psx_mod_texture_banks_supported())return 0;
+    int ammo=kit.energy[kit.bank-1][kit.weapon-1];
+    int height=(ammo*48+Full-1)/Full;
+    int shots=ammo/definition(kit.bank,kit.weapon).cost;
+
+    // Same native fill, digits and gauge frame as the stock X weapon.
+    // The fifth argument to 80025588 selects the weapon energy color.
+    auto sp=cpu->gpr[29],saved=word(sp+16);
+    auto a2=cpu->gpr[6],a3=cpu->gpr[7];
+    cpu->gpr[6]=79-height;cpu->gpr[7]=79;put32(sp+16,0);
+    mmx4_coop_call(cpu,0x80025588,36,41);
+    cpu->gpr[6]=a2;cpu->gpr[7]=a3;put32(sp+16,saved);
+    // Use four-pixel spacing for Bubble Splash's three-digit reserves.
+    auto digit=[&](int slot,int n,int shift) {
+        uint32_t first=word(Scratch+0x108);
+        mmx4_coop_call(cpu,0x80025188,slot,0x3B+n);
+        if(shift)for(uint32_t p=first,end=word(Scratch+0x108);p<end;p+=16)
+            put16(p+8,half(p+8)+shift);
+    };
+    if(shots>=100)digit(3,shots/100,-2);
+    digit(3,shots/10%10,shots>=100?2:0);
+    digit(4,shots%10,shots>=100?1:0);
+
+    Layer l(Player);l.hudIcon=true;l.mirror=l.flip=false;l.dx=l.dy=0;
+    int x=0,y=0;
+    if(mmx4_coop_projected())mmx4_coop_hud_offset(&x,&y);
+    l.draw(Labels+16*(kit.bank-1)+2*(kit.weapon-1)+1,x+32,y+15);
+    return mmx4_coop_finish(cpu,mmx4_coop_call(cpu,0x80025188,2,0x4E));
+}
 
 void bankMenuDraw(CPUState*,uint32_t) {
     if(!banks || !kit.bank || !xActive() || byte(Menu+5)>=5 || !psx_mod_texture_banks_supported())return;
@@ -1046,6 +1086,7 @@ template<light::Set selected> static void registerArmor(const char* plugin) {
     static const PSXModSnapshotProvider provider={1,kitSize,writeKit,validKit,readKit,nullptr};
     psx_mod_register_snapshot_provider(selected==Set::Light?"mmx4.light-armor":
         selected==Set::Giga?"mmx4.giga-armor":"mmx4.max-armor",&provider);
+    psx_mod_register_function_filter_plugin(plugin,0x80024F5C,bankHud);
     psx_mod_register_instruction_plugin(plugin,0x80030128,0x3C028016,menuInput);
     psx_mod_register_instruction_plugin(plugin,0x80023DA8,0x8FBF0010,bankMenuDraw);
     psx_mod_register_instruction_plugin(plugin,0x80023E70,0x3C028014,bankWorldDraw);
