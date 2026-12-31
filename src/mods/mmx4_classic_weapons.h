@@ -77,12 +77,25 @@ struct Arsenal {
         if(!solid(sx(a)+dx,sy(a)))put16(a+10,sx(a)+dx);
         if(!solid(sx(a),sy(a)+dy))put16(a+14,sy(a)+dy);
     }
+    void leaveCrystal() {
+        if(!standing)return;
+        standing=0;
+        int action=byte(Player+5);
+        if(!playable() || !((action>=2 && action<=5) || action==8 || action==12))return;
+        // Standing clears gravity. X4 cannot detect a ledge departure for
+        // a floor outside its tile map, so resume its ordinary falling state.
+        put(Player+0x70,byte(Player+0x70)&~8);
+        put(Player+0x89,byte(Player+0x89)&~8);
+        put(Player+5,7);put(Player+6,0);put(Player+0x84,0);
+        put32(Player+0x24,0);put32(Player+0x2C,0x4200);
+    }
     void change(CPUState* cpu,int w) {
         if(charge || byte(Player+0x9D)) {
             mmx4_coop_call(cpu,0x800384DC,Player,0);
             waitRelease=1;
         }
-        selected[bank]=weapon=w;standing=0;
+        leaveCrystal();
+        selected[bank]=weapon=w;
         charge=cooldown=timer=firing=motion=magnet=0;
         std::fill_n(ice,48,0);
         clearCombo();
@@ -280,8 +293,7 @@ void tickWeapons(CPUState* cpu) {
 void bankMotion() {
     auto& s=kit;
     if(!banks || !s.bank || !s.weapon)return;
-    s.standing=0;
-    if(!playable())return;
+    if(!playable()) {s.standing=0;return;}
     // Shot admission has finished. Restore only the held bit for X4's
     // 80037FF0 charge routine (timer, sound, particles and release stop).
     if(s.held)put16(Player+0x7C,half(Player+0x7C)|16);
@@ -304,7 +316,7 @@ void bankMotion() {
         }
         return;
     }
-    if(s.weapon!=x2::Hunter || int32_t(word(Player+0x24))>0)return;
+    if(s.weapon!=x2::Hunter || int32_t(word(Player+0x24))>0) {s.standing=0;return;}
     for(auto& b:s.shots)if(b.active && b.kind==x2::Encased && unsigned(b.a)<48 && s.ice[b.a]) {
         int top=b.Y()-x2::frames[x2::Prism].originY;
         if(std::abs(b.X()-sx(Player))>29 || sy(Player)+21<top ||
@@ -318,8 +330,9 @@ void bankMotion() {
             if(!s.left && !s.right)put32(Player+0x20,0);
         }
         s.standing=1;
-        break;
+        return;
     }
+    s.leaveCrystal();
 }
 void frozenActor(CPUState* cpu,uint32_t) {
     unsigned i;
