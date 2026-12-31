@@ -14,7 +14,7 @@ from acediez/Hondoori (English) and El Retro Dan (Spanish), with
 Mega Man X4 on Windows and Linux. **1.0.39 Public Beta**, with two-player co-op.
 Bring a friend through X's or Zero's campaign, on one computer or over netplay.
 
-**[Downloads](https://github.com/mstan/MegaManX4Recomp/releases)** · [What's new in 1.0.39](RELEASE_NOTES.md) · [Known issues](docs/COOP_PLAYTEST_FEEDBACK_20261010.md)
+**[Downloads](https://github.com/mstan/MegaManX4Recomp/releases)** · [Windows preview 1.0.40-alpha.1](RELEASE_NOTES.md) · [Known issues](docs/COOP_PLAYTEST_FEEDBACK_20261010.md)
 
 <p align="center">
   <img src="docs/images/coop-jungle.png" width="640" alt="X and Zero together at the Jungle waterfall, with vertically stacked lifebars">
@@ -53,6 +53,75 @@ The netplay host chooses the shared options.
   <img src="docs/images/iris.png" width="48%" alt="X and Zero face Iris in the optional second encounter">
   <br><em>Double and Iris in one co-op run, when you enable the option.</em>
 </p>
+
+## Light Armor
+
+Enable **Light Armor** in Mods and use OpenGL. X starts fully equipped in
+solo play and in either co-op seat. Light Armor takes precedence over the
+Ultimate Armor option. Turn it off to use your earned equipment again.
+
+Hold Fire and release at full charge for the pink Light Buster wave.
+For Hadouken, stand on the ground at full health with the buster selected.
+Roll from Down through Down-Forward to Forward and press Fire as you reach
+Forward. Reverse the directions when facing left. All eight X4 boss
+weapons remain available through normal progression.
+
+[Light Armor sprites by Starblue3](https://www.deviantart.com/starblue3/art/Light-Armor---Megaman-X-Style-PS1-Sprites-1128731466)
+are included with the mod. See the [art credits](mods/preloaded/packages/mmx4.light-armor/1.0.0/CREDITS.md).
+
+## Giga Armor and Max Armor
+
+Choose one armor in **Mods** and use **OpenGL**. X starts fully equipped in
+solo or co-op. Each set keeps X4's weapons and menu portraits. Turning it
+off restores the armor you earned in X4. Zero keeps his usual moves.
+
+| Armor | Move | Controls with the X Buster selected |
+| --- | --- | --- |
+| Both | Air dash | Press Dash in midair. |
+| Both | Double shot | Hold Fire to full charge, release, then tap Fire again within three seconds. |
+| Giga | Shoryuken | At full health on the ground, press Forward, Down, then Down-Forward with Fire. |
+| Giga | Giga Crush | Press Up and Fire together when the gauge is full. Enemy projectiles refill it. |
+| Max | Cross Charge | Fire the second shot quickly on the same line so it catches the first. |
+| Max | Z-Saber | Press Fire once more after the second shot to slash and send out a wave. |
+| Max | Upward dash | Hold Up and press Dash in midair. |
+
+Max Armor raises a temporary barrier after a hit. Its optional **Gold Hyper
+Chip** adds a second air dash, strengthens the barrier and restores health
+while you stand still.
+
+Starblue3 created the included [Giga Armor](mods/preloaded/packages/mmx4.giga-armor/1.0.0/CREDITS.md)
+and [Max Armor](mods/preloaded/packages/mmx4.max-armor/1.0.0/CREDITS.md) sprite sheets.
+
+### Optional X2 and X3 weapons
+
+Enable **X2 and X3 weapon banks** under Light, Giga or Max Armor in Mods.
+Gold Hyper Chip works with both banks too. The option starts off.
+
+Press **Start**, then tap **R1** to cycle X4, X2 and X3 or **L1** to go back.
+**R2** and **L2** work the same way. Highlight a weapon, press **Cross**, then press
+**Start** to resume. Tap either weapon switch button in play to cycle
+within the chosen bank. Select X Buster to use the equipped armor's moves.
+In split-screen co-op only X's menu changes.
+
+Each extra bank starts with all eight weapons. Tap Fire for a normal shot
+or hold until X flashes pink and release for the charged version.
+The extra meters use separate energy supplies. X4 keeps its own unlocks,
+energy and portraits.
+
+| Slot | X2 | X3 |
+| --- | --- | --- |
+| 1 | Crystal Hunter | Acid Burst |
+| 2 | Bubble Splash | Parasitic Bomb |
+| 3 | Silk Shot | Triad Thunder |
+| 4 | Spin Wheel | Spinning Blade |
+| 5 | Sonic Slicer | Ray Splasher |
+| 6 | Strike Chain | Gravity Well |
+| 7 | Magnet Mine | Frost Shield |
+| 8 | Speed Burner | Tornado Fang |
+
+Weapon art comes from Starblue3's Giga and Max sheets linked above.
+The attacks use X4 terrain, enemy reactions, sounds and damage scaling.
+Stage puzzles and boss weaknesses stay specific to X4.
 
 ## Start playing
 

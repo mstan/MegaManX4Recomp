@@ -1,5 +1,17 @@
 # Mega Man X4 Recompiled release notes
 
+## v1.0.40-alpha.1 - Classic armor and weapons
+
+This Windows x64 preview adds three optional armor sets for X. Choose **OpenGL** and enable one set in **Mods**. X starts fully equipped in solo or co-op.
+
+- Light Armor gives X the Light Buster and Hadouken.
+- Giga Armor adds double shots, Shoryuken and Giga Crush.
+- Max Armor adds Cross Charge, the Z-Saber and an optional Gold Hyper Chip.
+
+Turn on **X2 and X3 weapon banks** under the selected armor to unlock all 16 extra weapons. Press **Start**, tap **R1** to cycle forward through X4, X2 and X3 or **L1** to go back, then press **Cross** to equip a weapon and **Start** to resume. The equipped weapon and its energy appear beside X's health. Switching banks in split-screen only changes X's menu. X4 keeps its usual weapon unlocks and portraits.
+
+Armor and weapon sprite sheets by **Starblue3**. Each mod includes the full art credits.
+
 ## v1.0.39 - Online play works again, steadier Widescreen
 
 - Online play starts again. Version 1.0.38 refused every online match.

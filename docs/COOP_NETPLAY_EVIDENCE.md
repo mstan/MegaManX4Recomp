@@ -170,3 +170,37 @@ the online lobby and a match between Windows and Linux were not run.
 
 The catalog names one exact build. After a new engine pin or a change to
 compiled title code, repeat these runs before changing it.
+
+## Windows Light Armor playtest, 2026-12-28
+
+Windows profile revision 3 pins the MinGW GCC 15.2.0 build to execution
+identity `d997b5b13eee93ed9adf95135819e7f8f5fb4285860278ae5990b2242afdecd2`
+with psxrecomp `229ab6d9` and the bundled OpenBIOS. The tested 1.0.39
+playtest ZIP has SHA-256
+`b18edecc7729cdfbbcbd0ca4724703924a7a07b0ab8206e22cb69ab5f9545134`.
+
+Two isolated copies ran on one Windows PC over direct LAN using localhost,
+delay sync and two ticks of input delay. Separate scripted pad inputs drove
+X and Zero through intro-stage combat. All 226 digest sets matched from
+tick 0 through tick 7200 inclusive. Both players exited normally. This check
+covers the default co-op configuration. It does not establish compatibility
+across machines or platforms. Linux remains at revision 2.
+
+## Windows classic armor playtests, 2026-12-30
+
+Windows profile revision 4 uses MinGW GCC 15.2.0, psxrecomp `c446068e`,
+the bundled OpenBIOS and execution identity
+`7165ec31350c34a1c3fc3598b3714e927185107a81324c922473af4ddca91f8b`.
+
+| Co-op loadout | Game commit | Windows 1.0.39 playtest ZIP SHA-256 |
+| --- | --- | --- |
+| Giga Armor | `7341b83` | `c66095e0e370029f05bf9e455349e73eac91a912ce8de8f6aaac93e814798c94` |
+| Max Armor with Gold Hyper Chip | `5e9564e` | `0d3d9dd4100eb5ae17691b9815a3c003d89ebd0ebf64895e0940917d0d951405` |
+
+Each session ran two isolated copies of the same package on one Windows
+PC with direct LAN over localhost, delay sync and two ticks of input delay.
+Separate pad scripts drove X and Zero in the intro stage. All 226 recorded
+digest sets matched between peers from tick 0 through 7200 in each session.
+Both peers exited normally in both sessions. The second build also limits
+upward dashes at the top of fixed-height rooms. These results cover
+same-build Windows play only. Linux remains at revision 2.

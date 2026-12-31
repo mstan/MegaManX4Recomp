@@ -28,6 +28,9 @@ void mmx4_cheats_configure_coop(int ultimate_x, int black_zero) {
 
 unsigned mmx4_cheats_character_enabled(unsigned character) {
     if (character > 1) return 0;
+    if (!character && (mod_runtime_snapshot_package_active("mmx4.light-armor") ||
+        mod_runtime_snapshot_package_active("mmx4.giga-armor") ||
+        mod_runtime_snapshot_package_active("mmx4.max-armor"))) return 0;
     const char *package = character ? BLACK_PACKAGE : ULTIMATE_PACKAGE;
     return mod_runtime_snapshot_package_active(package) ||
         (mod_runtime_snapshot_package_active(COOP_PACKAGE) && coop_choices[character]);

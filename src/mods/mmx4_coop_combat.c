@@ -773,6 +773,16 @@ static int aim_at_participant(CPUState *cpu, uint32_t address) {
     return mmx4_coop_finish(cpu,result);
 }
 
+void mmx4_armor_freeze_actor(CPUState *cpu) {
+    /* Crystal Hunter shares the actor dispatch site with co-op. Keep the
+     * wrapper so it can clear its pending actor and restore both views. */
+    const uint32_t visible_only=0x8002B3C0u;
+    if(cpu->gpr[2]==ACTOR_DISPATCH && actor_pending==cpu->gpr[4])
+        actor_function=visible_only;
+    else
+        cpu->gpr[2]=visible_only;
+}
+
 static void redirect_actor(CPUState *cpu,uint32_t address) {
     if(!survivor_pool_call || actor_call ||
        mmx4_coop_projected() || psx_mod_local_view_scope())return;
