@@ -7,17 +7,17 @@ enum Weapon {
 };
 
 // X3 04:A55A charges the base cost at 06:B352, then the surcharge
-// at 06:B368. Keep the fractional Ray Splasher cost in eighths.
+// at 06:B368. Keep the fractional Ray Splasher cost in sixteenths.
 // Cadence and contact radii use X4 frames and Starblue3's PS1 art.
 constexpr WeaponDef weapons[8] = {
-    {"Acid Burst",      8, 16, 15, 0x70df40},
-    {"Parasitic Bomb",  8,  8, 19, 0xffcf40},
-    {"Triad Thunder",   8, 24, 20, 0xae88ff},
-    {"Spinning Blade",  8, 24, 22, 0xff6048},
-    {"Ray Splasher",    8, 20, 30, 0xffa435},
-    {"Gravity Well",    8,  8, 36, 0xff69ed},
-    {"Frost Shield",    8, 24, 22, 0x59eff7},
-    {"Tornado Fang",    8, 24, 10, 0x50d6a2}
+    {"Acid Burst",     16, 32, 15, 0x70df40},
+    {"Parasitic Bomb", 16, 16, 19, 0xffcf40},
+    {"Triad Thunder",  16, 48, 20, 0xae88ff},
+    {"Spinning Blade", 16, 48, 22, 0xff6048},
+    {"Ray Splasher",   16, 40, 30, 0xffa435},
+    {"Gravity Well",   16, 16, 36, 0xff69ed},
+    {"Frost Shield",   16, 48, 22, 0x59eff7},
+    {"Tornado Fang",   16, 48, 10, 0x50d6a2}
 };
 
 constexpr Frame art(int x, int y, int w, int h) {

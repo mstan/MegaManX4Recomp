@@ -25,7 +25,6 @@ Set armor=Set::Light;
 bool hyper=false;
 bool isGiga() {return armor==Set::Giga;}
 bool isMax() {return armor==Set::Max;}
-constexpr unsigned SpriteLimit=512;
 const Frame* sheet=frames;
 unsigned sheetCount=Count;
 enum Attack : unsigned { Normal, Hadou, First, Second, CrossShot, SaberShot, RisingPunch, GigaCrush };
@@ -34,10 +33,9 @@ constexpr int RingScale=3;
 constexpr int ringRadius(int frame) {return 12+frame*10;}
 constexpr unsigned ComboDuration=180;
 constexpr uint32_t Player=0x801418C8, Shots=0x801406F8, Scratch=0x1F800000;
-constexpr unsigned Base=0x2000, Variants=27, Arena=0x8000;
-static_assert(Base+SpriteLimit*Variants < 0x6000);
+constexpr unsigned Base=0x2000, Variants=35, Arena=0x8000;
 DecodedTextureImage image;
-std::array<bool,SpriteLimit*Variants> resident{};
+std::array<bool,0x6000-Base> resident{};
 uint32_t data=0, packets=0;
 
 // A session-owned Expansion 1 block travels with RAM on rewind, load and
@@ -135,6 +133,13 @@ void received(CPUState* cpu,uint32_t) {
     if(!xActive() || cpu->gpr[16]!=Player || psx_mod_local_view_scope())return;
     int hp=byte(Player+0x5C)&127,damage=hp-int(cpu->gpr[2]);
     if(damage<=0 || damage>=128 || !hp)return;
+    // Only an enemy projectile can be absorbed. Contact with an enemy
+    // that survives the bubble still runs X4's normal damage path.
+    if(kit.bank==1 && kit.weapon==x1::Shield && cpu->gpr[17]>=0x8013F328 &&
+       cpu->gpr[17]<0x801406A8 && x1::active(kit,x1::Bubble)) {
+        cpu->gpr[2]=hp;
+        return;
+    }
     if(isMax()) {
         if(state(BarrierTime))cpu->gpr[2]=hp-std::max(1,damage-(hyper?2:1));
         set(BarrierTime,hyper?240:150);put16(data+Healing,0);
@@ -838,9 +843,30 @@ void bankWorldDraw(CPUState*,uint32_t) {
     l.layer=0;l.dx=sx(0x801419B0);l.dy=sy(0x801419B0);
     for(auto& b:kit.shots)if(b.active && b.frame>=0 && b.frame<int(FxStride)) {
         l.mirror=b.flipX;l.flip=b.flipY;
-        if(kit.bank==1 && b.kind==x2::Chain) {
-            x2::drawChain(b,[&](int frame,int x,int y){l.draw(Fx+frame,x,y);});
-        } else if(kit.bank==1 && b.kind==x2::Slicer && b.frame==x2::Blade) {
+        if(kit.bank==1) {
+            if(b.kind==x1::Rocket) {
+                l.draw(Fx+x1::Exhaust+(b.age/2)%3,b.X()-(b.flipX?-15:15),b.Y());
+            } else if(b.kind==x1::Wind) {
+                for(int i=-b.rx+12;i<=b.rx-12;i+=16)
+                    l.draw(Fx+x1::Gust+((b.age/3+(i+b.rx)/16)%3),b.X()+i,b.Y());
+                continue;
+            } else if(b.kind==x1::Column) {
+                int count=std::max(1,(b.ry+26)/27);
+                for(int j=0;j<count;++j) {
+                    int frame=x1::Funnel+((b.age/4+j)%4);
+                    l.draw(Fx+frame,b.X(),b.Y()+(2*j-count+1)*27);
+                }
+                continue;
+            } else if(b.kind==x1::Curtain) {
+                int halfHeight=x1::frames[b.frame].h/2;
+                l.draw(Fx+b.frame,b.X(),b.Y()-halfHeight);
+                l.flip=true;
+                l.draw(Fx+b.frame,b.X(),b.Y()+halfHeight);
+                continue;
+            }
+        } else if(kit.bank==2 && b.kind==x2::Chain) {
+            x2::drawChain(b,[&](int frame,int x,int y){l.draw(Fx2+frame,x,y);});
+        } else if(kit.bank==2 && b.kind==x2::Slicer && b.frame==x2::Blade) {
             // The three values of each crescent are trail intensities.
             // Rotate both halves together through broad and edge-on views.
             for(int age=2;age>=0;--age) {
@@ -851,25 +877,25 @@ void bankWorldDraw(CPUState*,uint32_t) {
                 int base=(phase&1?x2::Edge:x2::Blade)+age;
                 int gap=phase&1?1:6;
                 l.mirror=bool(b.flipX)^bool(phase&2);l.flip=false;
-                l.draw(Fx+base,x,y-gap);
-                l.draw(Fx+base+3,x,y+gap);
+                l.draw(Fx2+base,x,y-gap);
+                l.draw(Fx2+base+3,x,y+gap);
             }
             continue;
-        } else if(kit.bank==2 && b.kind==x3::Node && b.age>8) {
-            l.draw(Fx+FxStride+x3::Zap+(b.age/3)%3,b.X(),b.Y());
-        } else if(kit.bank==2 && b.kind==x3::Discharge) {
+        } else if(kit.bank==3 && b.kind==x3::Node && b.age>8) {
+            l.draw(Fx3+x3::Zap+(b.age/3)%3,b.X(),b.Y());
+        } else if(kit.bank==3 && b.kind==x3::Discharge) {
             if(b.age<=18) {
                 int x=b.X()-b.a*b.rx,y=b.Y()-(b.a?1:-1)*b.b*b.ry;
-                l.draw(Fx+FxStride+x3::Zap+(b.age/3)%3,x,y);
-                l.draw(Fx+FxStride+x3::Ball+(b.age/2)%4,x,y);
+                l.draw(Fx3+x3::Zap+(b.age/3)%3,x,y);
+                l.draw(Fx3+x3::Ball+(b.age/2)%4,x,y);
             }
             if(b.a || b.ry<48) {
-                l.draw(Fx+FxStride+b.frame,b.X(),b.Y());
+                l.draw(Fx3+b.frame,b.X(),b.Y());
                 continue;
             }
-            l.draw(Fx+FxStride+b.frame,b.X(),b.Y()+b.b*23);
+            l.draw(Fx3+b.frame,b.X(),b.Y()+b.b*23);
             l.mirror=true;
-            l.draw(Fx+FxStride+b.frame,b.X(),b.Y()-b.b*23);
+            l.draw(Fx3+b.frame,b.X(),b.Y()-b.b*23);
             continue;
         }
         l.draw(Fx+FxStride*(kit.bank-1)+b.frame,b.X(),b.Y());
@@ -969,6 +995,11 @@ bool render(uint32_t a) {
         tint=kit.charge>=90?0xFF99FF:0xFFE8A0;
     // The charged Soul Body double is a second X actor with its own
     // graphic, phase, firing timers and facing. Only X owns armor effects.
+    if(a==Player && kit.bank==1 && kit.weapon==x1::Sting && x1::active(kit,x1::Cloak)) {
+        constexpr unsigned colors[]={0xA0FFA0,0xFFFF80,0xFF90FF,0x9090FF,0x80C0FF};
+        tint=colors[(tick/3)%std::size(colors)];
+        if(tick&2)variant=10;
+    }
     int index=pose(a);
     if(a==Player && state(Stored) && !variant && (tick&4))
         tint=state(Stored)==Second?0xFFB0FF:0xA0FF99;
@@ -977,7 +1008,7 @@ bool render(uint32_t a) {
     if(a==Player && kit.bank && kit.weapon && kit.charge>=25) {
         Layer aura=layer;
         aura.mirror=(tick&4)!=0;aura.flip=(tick&8)!=0;
-        aura.draw(Fx+x2::Aura+(kit.charge>=90?2:0),x,y-3);
+        aura.draw(Fx2+x2::Aura+(kit.charge>=90?2:0),x,y-3);
     }
     if(a==Player && armor!=Set::Light)renderClassicBody(layer,index,x,y,tick,charge);
     else if(a==Player) {
@@ -1003,7 +1034,7 @@ int suppress(CPUState* cpu,uint32_t) {
     cpu->gpr[2]=0;return 1;
 }
 void reset() {
-    banks=false;kit={};carrier=0;extra[0]={};extra[1]={};
+    banks=false;kit={};carrier=0;for(auto& art:extra)art={};
     image={};data=packets=0;resident.fill(false);view[0]=view[1]={};
 }
 void restore() {
@@ -1021,7 +1052,7 @@ template<Set selected> void activate() {
           !std::strcmp(option,"true");
     sheet=isMax()?maxarmor::frames:isGiga()?giga::frames:frames;
     sheetCount=isMax()?int(maxarmor::Count):isGiga()?int(giga::Count):int(Count);
-    if(bankStride()>SpriteLimit || bankStride()*Variants>Fx)throw std::runtime_error("Classic armor sprite bank overflow");
+    if(bankStride()*Variants>Fx)throw std::runtime_error("Classic armor sprite bank overflow");
     const uint8_t* png=nullptr;uint64_t length=0;
     std::string error;
     if(!psx_mod_current_resource_bytes("sprites",&png,&length) ||
@@ -1099,8 +1130,8 @@ template<light::Set selected> static void registerArmor(const char* plugin) {
     psx_mod_register_instruction_plugin(plugin,0x800313DC,0xA2000071,afterAction);
     if constexpr(selected!=Set::Light) {
         psx_mod_register_instruction_plugin(plugin,0x80033A80,0x1040000A,allowDash);
-        psx_mod_register_instruction_plugin(plugin,0x8002DC1C,0xA202005C,received);
     }
+    psx_mod_register_instruction_plugin(plugin,0x8002DC1C,0xA202005C,received);
     psx_mod_register_instruction_plugin(plugin,0x80031390,0x0C00CE33,control);
     psx_mod_register_instruction_plugin(plugin,0x8002DBC8,0x30420002,protection);
     psx_mod_register_instruction_plugin(plugin,0x80037740,0x82040096,selectAttack);

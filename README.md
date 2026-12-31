@@ -92,12 +92,12 @@ while you stand still.
 Starblue3 created the included [Giga Armor](mods/preloaded/packages/mmx4.giga-armor/1.0.0/CREDITS.md)
 and [Max Armor](mods/preloaded/packages/mmx4.max-armor/1.0.0/CREDITS.md) sprite sheets.
 
-### Optional X2 and X3 weapons
+### Optional X1, X2 and X3 weapons
 
-Enable **X2 and X3 weapon banks** under Light, Giga or Max Armor in Mods.
-Gold Hyper Chip works with both banks too. The option starts off.
+Enable **X1, X2 and X3 weapon banks** under Light, Giga or Max Armor in Mods.
+Gold Hyper Chip works with all three banks too. The option starts off.
 
-Press **Start**, then tap **R1** to cycle X4, X2 and X3 or **L1** to go back.
+Press **Start**, then tap **R1** to cycle X4, X1, X2 and X3 or **L1** to go back.
 **R2** and **L2** work the same way. Highlight a weapon, press **Cross**, then press
 **Start** to resume. Tap either weapon switch button in play to cycle
 within the chosen bank. Select X Buster to use the equipped armor's moves.
@@ -108,18 +108,22 @@ or hold until X flashes pink and release for the charged version.
 The extra meters use separate energy supplies. X4 keeps its own unlocks,
 energy and portraits.
 
-| Slot | X2 | X3 |
-| --- | --- | --- |
-| 1 | Crystal Hunter | Acid Burst |
-| 2 | Bubble Splash | Parasitic Bomb |
-| 3 | Silk Shot | Triad Thunder |
-| 4 | Spin Wheel | Spinning Blade |
-| 5 | Sonic Slicer | Ray Splasher |
-| 6 | Strike Chain | Gravity Well |
-| 7 | Magnet Mine | Frost Shield |
-| 8 | Speed Burner | Tornado Fang |
+| Slot | X1 | X2 | X3 |
+| --- | --- | --- | --- |
+| 1 | Homing Torpedo | Crystal Hunter | Acid Burst |
+| 2 | Chameleon Sting | Bubble Splash | Parasitic Bomb |
+| 3 | Rolling Shield | Silk Shot | Triad Thunder |
+| 4 | Fire Wave | Spin Wheel | Spinning Blade |
+| 5 | Storm Tornado | Sonic Slicer | Ray Splasher |
+| 6 | Electric Spark | Strike Chain | Gravity Well |
+| 7 | Boomerang Cutter | Magnet Mine | Frost Shield |
+| 8 | Shotgun Ice | Speed Burner | Tornado Fang |
 
-Weapon art comes from Starblue3's Giga and Max sheets linked above.
+Hold Fire for a stream of flames with Fire Wave. Charged Chameleon Sting
+briefly makes X invulnerable. Switch weapons to end it or to dismiss a
+charged Rolling Shield. Jump onto charged Shotgun Ice to ride the sled.
+
+Weapon art comes from Starblue3's Light, Giga and Max sheets linked above.
 The attacks use X4 terrain, enemy reactions, sounds and damage scaling.
 Stage puzzles and boss weaknesses stay specific to X4.
 

@@ -6,17 +6,17 @@ enum Weapon {
     Hunter = 1, BubbleSplash, Silk, Spin, Sonic, Strike, Magnet, Burner
 };
 // X2 $08:B88A uses the 8.8 cost at $06:AF28 + (slot * 2), adding
-// $06:AF3E for charged shots. The common bank uses eighths of a pip.
+// $06:AF3E for charged shots. The common bank uses sixteenths of a pip.
 // Reserve all seven shield bubbles on release ($01:9F74 charges each).
 constexpr WeaponDef weapons[8] = {
-    {"Crystal Hunter", 8, 16, 16, 0xB391FF},
-    {"Bubble Splash",  1,  8,  5, 0x39E8FF},
-    {"Silk Shot",      8, 24, 22, 0xE3A640},
-    {"Spin Wheel",     8, 24, 26, 0x42FFBB},
-    {"Sonic Slicer",   4, 16, 16, 0x8EB8FF},
-    {"Strike Chain",   4,  4, 24, 0xEF66F1},
-    {"Magnet Mine",    8, 24, 20, 0xE14776},
-    {"Speed Burner",   8, 24, 18, 0xFF7D24}
+    {"Crystal Hunter",16, 32, 16, 0xB391FF},
+    {"Bubble Splash",  2, 16,  5, 0x39E8FF},
+    {"Silk Shot",     16, 48, 22, 0xE3A640},
+    {"Spin Wheel",    16, 48, 26, 0x42FFBB},
+    {"Sonic Slicer",   8, 32, 16, 0x8EB8FF},
+    {"Strike Chain",   8,  8, 24, 0xEF66F1},
+    {"Magnet Mine",   16, 48, 20, 0xE14776},
+    {"Speed Burner",  16, 48, 18, 0xFF7D24}
 };
 
 // Starblue3, Giga Armor, original 3207 x 3202 canvas.
