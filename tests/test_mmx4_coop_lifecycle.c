@@ -11,9 +11,7 @@ void mmx4_coop_balance_reset(void) {}
 void mmx4_cheats_enforce_current(void) {} /* This fixture has no character codes. */
 #include "ws_view_anchor.h"
 #include <stdio.h>
-int gpu_ws_bg2d_get_view(unsigned layer, struct WsViewAnchor *view) {
-    (void)layer;*view=(WsViewAnchor){0};return 0;
-}
+void mmx4_widescreen_reveal(uint32_t camera,int *left,int *right) {(void)camera;*left=*right=0;}
 int psx_mod_netplay_is_active(void) {return 0;}
 int psx_mod_netplay_aspect(void) {return 0;}
 static unsigned local_view;

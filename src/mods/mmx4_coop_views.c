@@ -29,6 +29,18 @@ int mmx4_coop_camera_world_ready(unsigned mode,unsigned phase,unsigned primary_s
 int mmx4_coop_views_requested(int online,const char *cameras) {
     return online && cameras && !strcmp(cameras,"split");
 }
+unsigned mmx4_coop_team_held(const int32_t now[2],const int32_t old[2],int camera_x,int left,int right) {
+    /* Centred on the pair, 240 pixels leave both heroes 40 pixels inside the
+     * original view. A wider view keeps the same border at its own edges,
+     * also where the camera stops at the end of a room. */
+    int ahead=now[0]>now[1]?0:1;
+    if((int64_t)now[ahead]-now[!ahead]<=240*65536)return 0;
+    int wide=left>0 || right>0;
+    unsigned held=0;
+    if(now[ahead]>old[ahead] && (!wide || now[ahead]>(camera_x+280+right)*(int64_t)65536))held|=1u<<ahead;
+    if(now[!ahead]<old[!ahead] && (!wide || now[!ahead]<(camera_x+40-left)*(int64_t)65536))held|=1u<<!ahead;
+    return held;
+}
 int mmx4_coop_view_death_bottom(int camera_y,int room_maximum_y) {
     /* Scripted lifts move their destination limits before the camera and
      * riders arrive. Falling boss entries instead need the deeper room floor. */

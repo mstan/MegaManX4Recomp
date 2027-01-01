@@ -35,6 +35,10 @@ unsigned mmx4_placement_edges(PSXPlacementRect window,int move_x,int move_y,PSXP
 int mmx4_coop_views_requested(int online,const char *cameras);
 uint8_t mmx4_coop_ride_draw_priority(uint8_t native,unsigned owner);
 int mmx4_coop_camera_world_ready(unsigned mode,unsigned phase,unsigned primary_state,int scene_owner);
+/* Seats (bit 0 = P1) whose movement away from the partner would leave the one
+ * shared view. Positions are 16.16, left/right the pixels shown beyond the
+ * original 320 on each side. */
+unsigned mmx4_coop_team_held(const int32_t now[2],const int32_t old[2],int camera_x,int left,int right);
 int mmx4_coop_view_death_bottom(int camera_y,int room_maximum_y);
 int mmx4_coop_camera_scope_requested(int split,int ready,int first_alive,int second_alive,int scene_owner);
 Mmx4CoopView mmx4_coop_view_follow(Mmx4CoopView previous,

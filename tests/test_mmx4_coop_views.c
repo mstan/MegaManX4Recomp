@@ -34,6 +34,30 @@ int main(void) {
     /* Preserve the earlier Volcano drop: camera still trails above arena. */
     CHECK(650-8<mmx4_coop_view_death_bottom(256,544));
     CHECK(808-8>=mmx4_coop_view_death_bottom(256,544));
+    /* Both heroes may use the whole shared view (#151): 16:9 shows 53 more
+     * pixels on each side, all on one side where the camera stops. */
+    {
+        enum { PX=65536 };
+        int32_t old[2]={1000*PX,1240*PX},now[2]={1000*PX,1243*PX};
+        CHECK(mmx4_coop_team_held(now,old,960,0,0)==2u); /* 4:3, as before. */
+        CHECK(mmx4_coop_team_held(now,old,960,53,53)==0);
+        now[1]=1294*PX;old[1]=1292*PX;now[0]=947*PX-PX;old[0]=948*PX;
+        CHECK(mmx4_coop_team_held(now,old,960,53,53)==3u);
+        now[1]=1293*PX;now[0]=947*PX;
+        CHECK(mmx4_coop_team_held(now,old,960,53,53)==0);
+        CHECK(mmx4_coop_team_held(now,old,960,0,0)==3u);
+        /* Turning back is free, and so is the wide side of a room's end. */
+        now[1]=1300*PX;old[1]=1303*PX;
+        CHECK(!(mmx4_coop_team_held(now,old,960,53,53)&2u));
+        now[0]=968*PX;old[0]=968*PX;now[1]=1340*PX;old[1]=1337*PX;
+        CHECK(mmx4_coop_team_held(now,old,960,0,106)==0);
+        CHECK(mmx4_coop_team_held(now,old,960,53,53)==2u);
+        /* Within the original distance nobody is held, wherever the view is. */
+        now[0]=300*PX;old[0]=303*PX;now[1]=500*PX;old[1]=497*PX;
+        CHECK(mmx4_coop_team_held(now,old,960,53,53)==0);
+        int32_t swapped[2]={1243*PX,1000*PX},before[2]={1240*PX,1000*PX};
+        CHECK(mmx4_coop_team_held(swapped,before,960,0,0)==1u);
+    }
     CHECK(!mmx4_coop_views_requested(0,"split"));
     CHECK(!mmx4_coop_views_requested(1,"unified"));
     CHECK(!mmx4_coop_views_requested(1,NULL));

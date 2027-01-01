@@ -713,15 +713,14 @@ static void constrain_team(CPUState *cpu,uint32_t address) {
        psx_mod_read_byte(PLAY+0x10) || psx_mod_read_byte(PLAY+0x1C))return;
     if(!split_views && mmx4_coop_alive(0) && mmx4_coop_alive(1) && !second.body[0xC5] &&
        !psx_mod_read_byte(PLAYER+0xC5)) {
-        int32_t x=(int32_t)psx_mod_read_word(PLAYER+8),p=(int32_t)le32(second.body+8);
-        int64_t distance=(int64_t)x-p,limit=240*65536;
-        if(distance>limit || distance < -limit) {
-            /* Undo only this frame's outward movement. Never pull a partner
-             * through terrain to make the camera catch up. */
-            int32_t old_x=(int32_t)psx_mod_read_word(PLAYER+0x18),old_p=(int32_t)le32(second.body+0x18);
-            if((distance>0 && x>old_x) || (distance<0 && x<old_x))psx_mod_write_word(PLAYER+8,(uint32_t)old_x);
-            if((distance>0 && p<old_p) || (distance<0 && p>old_p))put32(second.body+8,(uint32_t)old_p);
-        }
+        /* Undo only this frame's outward movement. Never pull a partner
+         * through terrain to make the camera catch up. */
+        int32_t now[2]={(int32_t)psx_mod_read_word(PLAYER+8),(int32_t)le32(second.body+8)};
+        int32_t old[2]={(int32_t)psx_mod_read_word(PLAYER+0x18),(int32_t)le32(second.body+0x18)};
+        WsViewAnchor view;mmx4_coop_shared_view(&view);
+        unsigned held=mmx4_coop_team_held(now,old,(int16_t)psx_mod_read_half(0x801419BAu),view.left,view.right);
+        if(held&1u)psx_mod_write_word(PLAYER+8,(uint32_t)old[0]);
+        if(held&2u)put32(second.body+8,(uint32_t)old[1]);
     }
     /* Falling boss entries need the authored deeper floor. Scripted lifts
      * replace that limit with their higher destination before the camera

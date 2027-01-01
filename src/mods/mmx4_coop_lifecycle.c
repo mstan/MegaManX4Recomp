@@ -2046,6 +2046,17 @@ static void intro_survivor_crusher(CPUState *cpu,uint32_t address) {
     int32_t second=(int16_t)(body_word(mmx4_coop_second_body(),12)>>16);
     if(!mmx4_coop_alive(0) || second>(int32_t)cpu->gpr[3])cpu->gpr[3]=(uint32_t)second;
 }
+void mmx4_coop_shared_view(WsViewAnchor *view) {
+    *view=(WsViewAnchor){0};
+    if(psx_mod_netplay_is_active()) {
+        /* Own-view render anchors can differ between peers. Shared decisions
+         * use only the admitted aspect and canonical native camera limits. */
+        int aspect=psx_mod_netplay_aspect();
+        int extra=aspect==2?120:aspect==1?53:0;
+        *view=ws_view_anchor(extra,(int16_t)psx_mod_read_half(0x801419BAu),
+            (int16_t)psx_mod_read_half(0x801419CEu),(int16_t)psx_mod_read_half(0x801419CCu));
+    }else mmx4_widescreen_reveal(0x801419B0u,&view->left,&view->right);
+}
 static int fan_latch(CPUState *cpu,uint32_t address) {
     uint32_t actor=cpu->gpr[4];
     if(!mmx4_coop_ready() || mmx4_coop_projected() || psx_mod_local_view_scope() ||
@@ -2070,15 +2081,7 @@ static int fan_latch(CPUState *cpu,uint32_t address) {
         {(int16_t)(body_word(body,8)>>16),(int16_t)(body_word(body,12)>>16),1}};
     int camera_x=(int16_t)psx_mod_read_half(0x801419BAu);
     int camera_y=(int16_t)psx_mod_read_half(0x801419BEu);
-    WsViewAnchor view={0};
-    if(psx_mod_netplay_is_active()) {
-        /* Own-view render anchors can differ between peers. Shared decisions
-         * use only the admitted aspect and canonical native camera limits. */
-        int aspect=psx_mod_netplay_aspect();
-        int extra=aspect==2?120:aspect==1?53:0;
-        view=ws_view_anchor(extra,camera_x,(int16_t)psx_mod_read_half(0x801419CEu),
-            (int16_t)psx_mod_read_half(0x801419CCu));
-    }else gpu_ws_bg2d_get_view(0,&view);
+    WsViewAnchor view;mmx4_coop_shared_view(&view);
     /* Wait only for the visible partner. Camera following runs after this
      * actor pass, so the advancing player may cross its top edge this tick.
      * A dead, withdrawn, warping or distant partner must not hold it open. */

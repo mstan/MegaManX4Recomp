@@ -147,6 +147,9 @@ void mmx4_coop_lifecycle_tick(CPUState *cpu);
 int mmx4_coop_lifecycle_can_tick(void);
 /* -1 during ordinary play; otherwise the native shared script's seat. */
 int mmx4_coop_lifecycle_script_owner(void);
+/* What the one shared view shows beyond the original 320 pixels, the same on
+ * every netplay peer. Zero in 4:3. */
+void mmx4_coop_shared_view(WsViewAnchor *view);
 /* X's capsule textbox uses X's script/portraits, independently of P1's story. */
 int mmx4_coop_lifecycle_x_capsule_text(void);
 /* Both players retain their own views during an unfinished paired door. */
