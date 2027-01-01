@@ -87,7 +87,7 @@ int main(void) {
 
     PSXPlacementRect regions[2];
     actors[1].active=1;
-    unsigned count=mmx4_coop_view_regions(views,actors,-1,0,regions);
+    unsigned count=mmx4_coop_view_regions(views,actors,-1,regions);
     CHECK(count==2);
     CHECK(mmx4_coop_view_contains(regions,count,80,140));
     CHECK(mmx4_coop_view_contains(regions,count,1000,2000));
@@ -103,13 +103,13 @@ int main(void) {
     CHECK(!mmx4_coop_view_contains(regions,count,1000,140));
     CHECK(!mmx4_coop_view_contains(regions,count,-48,140));
     CHECK(!mmx4_coop_view_contains(regions,count,368,140));
-    CHECK(mmx4_coop_view_regions(views,actors,1,0,regions)==1);
+    CHECK(mmx4_coop_view_regions(views,actors,1,regions)==1);
     CHECK(!mmx4_coop_view_contains(regions,1,80,140));
     CHECK(mmx4_coop_view_contains(regions,1,1000,2000));
     actors[1].active=0;
-    CHECK(mmx4_coop_view_regions(views,actors,-1,0,regions)==1);
+    CHECK(mmx4_coop_view_regions(views,actors,-1,regions)==1);
     actors[0].active=0;
-    CHECK(!mmx4_coop_view_regions(views,actors,-1,0,regions));
+    CHECK(!mmx4_coop_view_regions(views,actors,-1,regions));
 
     actors[0]=(Mmx4CoopViewActor){0,0,1};
     actors[1]=(Mmx4CoopViewActor){1000,0,1};
@@ -148,16 +148,19 @@ int main(void) {
           !mmx4_placement_table_pointer(0,2) && !mmx4_placement_table_pointer(0,-1));
     /* Slash Beast's train starts at camera 48 and its first Mettaur waits at
      * 419,331: outside the original window, inside every wider one. */
-    PSXPlacementRect window=mmx4_placement_window(48,248,0);
+    PSXPlacementRect window=mmx4_placement_window(48,248,0,0);
     CHECK(window.left==0 && window.right==416 && window.top==200 && window.bottom==536);
     CHECK(!psx_placement_contains(window,419,331));
-    CHECK(psx_placement_contains(mmx4_placement_window(48,248,53),419,331));
-    window=mmx4_placement_window(48,248,106);
-    CHECK(window.left==-106 && window.right==522 && window.top==200 && window.bottom==536);
-    window=mmx4_placement_window(32600,-32760,533);
+    CHECK(psx_placement_contains(mmx4_placement_window(48,248,48,58),419,331));
+    /* At a room's end the picture shows more on one side than on the other. */
+    window=mmx4_placement_window(48,248,48,58);
+    CHECK(window.left==-48 && window.right==474 && window.top==200 && window.bottom==536);
+    window=mmx4_placement_window(32600,-32760,533,533);
     CHECK(window.right==32767 && window.top==-32768);
     /* The outer 32 pixels repeat while the camera moves towards them. */
-    PSXPlacementRect edge[2],around=mmx4_placement_window(1000,248,106);
+    PSXPlacementRect edge[2],around=mmx4_placement_window(1000,248,106,106);
+    CHECK(mmx4_placement_wider(around,64,0).right==around.right+64 && mmx4_placement_wider(around,64,0).top==around.top);
+    CHECK(mmx4_placement_wider(window,64,8).right==32767 && mmx4_placement_wider(window,0,8).bottom==window.bottom+8);
     CHECK(mmx4_placement_edges(around,0,0,edge)==0);
     CHECK(mmx4_placement_edges(around,3,0,edge)==1 && edge[0].left==1000+336+106 && edge[0].right==1000+368+106 &&
           edge[0].top==200 && edge[0].bottom==536);

@@ -50,3 +50,24 @@ appeared. The outer strips now release the latch and repeat, as in the original
 objects that only draw themselves and wait for a touch or a shot (crates, doors,
 capsules, teleporters, pickups, the Ride Armor). Controllers, generators and the
 bosses in `placement_is_boss` keep the original scan.
+
+Enemies that act outside the picture
+------------------------------------
+`psx_mod_widescreen_x_margin` is the most one side can ever show: both extra
+widths, because the picture moves to one side at a room's end. Creation, the
+lifetime test 8002B1E8 and the draw test 8002B318 used it on both sides all the
+time. In the middle of a 16:9 room, enemies were therefore awake up to 85 pixels
+outside the picture (154 at 21:9), where the original allows 32, and laser
+turrets and walkers fired from there. It showed most in the eight sections that
+got the wide scan in 1.0.39, above all Final Weapon.
+
+`mmx4_widescreen_reveal` now gives what each side really shows, from the camera
+and the room's limits, and all three use it. Creation still starts 48 pixels
+outside the visible edge, so nothing appears inside the picture. Both tests are
+symmetric, so the actor is moved by half the difference while they look.
+Sprites on a background layer keep the full margin: their layer scrolls by its
+own limits. Split cameras run both tests and the scan once per player.
+
+Bits 4 to 6 of a placement's latch ask for an earlier start: 80028FEC moves the
+strip ahead of the camera out by the distance at 800F4332. The wide scan passed
+no direction and ignored them. It now looks for each distance separately.

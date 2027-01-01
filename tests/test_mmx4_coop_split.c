@@ -100,6 +100,7 @@ int psx_mod_register_instruction_plugin(const char *id,uint32_t address,uint32_t
 }
 void psx_mod_counter_add(const char *name,uint32_t amount) {(void)name;(void)amount;}
 int32_t psx_mod_widescreen_x_margin(void) {return 0;}
+void mmx4_widescreen_reveal(uint32_t camera,int *left,int *right) {(void)camera;*left=*right=0;}
 int psx_mod_local_view_scope(void) {return (int)local_scope;}
 int mmx4_coop_ready(void) {return (int)ready;}
 int mmx4_coop_projected(void) {return (int)projected;}

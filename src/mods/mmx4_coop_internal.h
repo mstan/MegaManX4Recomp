@@ -18,10 +18,16 @@ int mmx4_coop_web_snapshot_ready(void);
 int mmx4_coop_web_snapshot(Mmx4SnapshotIO *s);
 int mmx4_coop_split_snapshot_ready(void);
 int mmx4_coop_split_snapshot(Mmx4SnapshotIO *s);
+/* Pixels the wide picture shows beyond each side of the original view, for the
+ * three-layer camera block at `camera`: a guest view or a player's own copy. */
+void mmx4_widescreen_reveal(uint32_t camera,int *left,int *right);
 int mmx4_widescreen_snapshot_ready(void);
+/* Split cameras: this actor test is still to be repeated per player. */
+int mmx4_coop_split_bounds_pending(uint32_t actor);
 int mmx4_widescreen_snapshot(Mmx4SnapshotIO *s);
 #include "mod_plugins.h"
 #include "mmx4_coop_views.h"
+#include "ws_view_anchor.h"
 #define MMX4_PLAYER 0x801418C8u
 #define MMX4_PLAY 0x801721C0u
 #define MMX4_VEHICLE 0x80173A30u

@@ -90,9 +90,13 @@ int mmx4_placement_prefetched(unsigned category,unsigned type) {
     }
 }
 static int signed_bound(int x) { return x<-32768?-32768:x>32767?32767:x; }
-PSXPlacementRect mmx4_placement_window(int camera_x,int camera_y,int margin) {
-    if(margin<0)margin=0;
-    return (PSXPlacementRect){signed_bound(camera_x-48-margin),signed_bound(camera_x+368+margin),
+PSXPlacementRect mmx4_placement_wider(PSXPlacementRect window,int x,int y) {
+    return (PSXPlacementRect){signed_bound(window.left-x),signed_bound(window.right+x),
+        signed_bound(window.top-y),signed_bound(window.bottom+y)};
+}
+PSXPlacementRect mmx4_placement_window(int camera_x,int camera_y,int left,int right) {
+    return (PSXPlacementRect){signed_bound(camera_x-48-(left>0?left:0)),
+        signed_bound(camera_x+368+(right>0?right:0)),
         signed_bound(camera_y-48),signed_bound(camera_y+288)};
 }
 unsigned mmx4_placement_edges(PSXPlacementRect window,int move_x,int move_y,PSXPlacementRect out[2]) {
@@ -113,12 +117,13 @@ unsigned mmx4_placement_edges(PSXPlacementRect window,int move_x,int move_y,PSXP
     return count;
 }
 unsigned mmx4_coop_view_regions(const Mmx4CoopView views[2],
-    const Mmx4CoopViewActor actors[2],int scene_owner,int margin,
+    const Mmx4CoopViewActor actors[2],int scene_owner,
     PSXPlacementRect regions[2]) {
     unsigned count=0;
     for(unsigned seat=0;seat<2;++seat) {
         if(!actors[seat].active || (scene_owner>=0 && scene_owner!=(int)seat))continue;
-        regions[count++]=mmx4_placement_window(views[seat].camera_x,views[seat].camera_y,margin);
+        regions[count++]=mmx4_placement_window(views[seat].camera_x,views[seat].camera_y,
+            views[seat].left,views[seat].right);
     }
     return count;
 }
