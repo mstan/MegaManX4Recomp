@@ -170,3 +170,20 @@ the online lobby and a match between Windows and Linux were not run.
 
 The catalog names one exact build. After a new engine pin or a change to
 compiled title code, repeat these runs before changing it.
+
+## Release build qualification, 2027-01-01
+
+Version 1.0.40 moves the engine pin to psxrecomp `d6e3c21c`, with a newer
+bundled OpenBIOS (checksum `af160c2f`), and builds the Linux package in the
+Ubuntu 22.04 image. Revision 3 of both profiles names execution identity
+`5843ae85ffcb53eb5a36c6a97826c78fe86a590cadb146bc93f499fcfc00c7a1`. The
+finished packages were run the same way as for revision 2:
+
+| Package | Compiler | Ticks | Digest sets compared | Mismatches |
+| --- | --- | --- | --- | --- |
+| Windows ZIP | MinGW GCC 15.2.0 | 17536 | 549 | 0 |
+| Linux AppImage (WSL Ubuntu) | GCC 12.3.0 | 17024 | 533 | 0 |
+
+The engine's own comparison of every tick reported no difference in either
+run. Two computers, the online lobby and a match between Windows and Linux
+were not run.

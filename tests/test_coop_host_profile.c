@@ -59,7 +59,7 @@ int main(void) {
     assert(!strcmp(cat.rules->profile, MMX4_HOST_PROFILE));
 #if defined(__linux__)
     assert(!strcmp(cat.rules->profile, "mmx4.linux64.enhanced.release"));
-    assert(strstr(MMX4_HOST_POLICY, "abi=linux-gnu-gcc13.3.0;"));
+    assert(strstr(MMX4_HOST_POLICY, "abi=linux-gnu-gcc12.3.0;"));
 #else
     assert(!strcmp(cat.rules->profile, "mmx4.win64.enhanced.release"));
     assert(strstr(MMX4_HOST_POLICY, "abi=win64-mingw-gcc15.2.0;"));
