@@ -1,5 +1,15 @@
 # Mega Man X4 Recompiled release notes
 
+## v1.0.40 - Widescreen enemies and co-op fixes
+
+- In Widescreen, enemies no longer shoot at you from far outside the picture.
+- In Widescreen co-op with one shared camera, both players can walk to the edges of the wide picture.
+- In local co-op, a keyboard player's keys no longer move the other player.
+- New optional mod: Frame interpolation smooths camera and sprite movement. It starts off.
+
+Memory cards are kept. Save states from older versions do not load. Netplay
+players need the same release.
+
 ## v1.0.39 - Online play works again, steadier Widescreen
 
 - Online play starts again. Version 1.0.38 refused every online match.
