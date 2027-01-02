@@ -243,8 +243,24 @@ unsigned mmx4_coop_split_view_seat(unsigned seat) {
     if(seat>1)seat=0;
     int owner=mmx4_coop_lifecycle_script_owner();
     if(owner>=0 && !mmx4_coop_lifecycle_paired_door())return (unsigned)owner;
-    if(!mmx4_coop_alive(seat))return mmx4_coop_alive(seat^1u)?seat^1u:0;
-    return seat;
+    if(mmx4_coop_alive(seat))return seat;
+    if(mmx4_coop_alive(seat^1u))return seat^1u;
+    /* Nobody is left. A fallen seat's camera slot followed its partner, so
+     * keep showing the last survivor through the native death sequence.
+     * Heroes who fell together retain their own separate views. */
+    uint32_t last=state?psx_mod_read_word(state+8u):0;
+    if(!last || last>2u)return seat;
+    for(unsigned offset=0;offset<CAMERA_BYTES;++offset)
+        if(psx_mod_read_byte(state+16u+offset)!=psx_mod_read_byte(state+16u+CAMERA_BYTES+offset))return seat;
+    return last-1u;
+}
+/* Cameras whose picture the shared world must still serve. Without a living
+ * hero both panes keep their last view; rejecting both would hide and retire
+ * every native actor, including the last hero's own explosion. */
+static unsigned watched_views(const Mmx4CoopViewActor actors[2],int owner) {
+    unsigned scene=owner<0?3u:1u<<owner;
+    unsigned living=(actors[0].active?1u:0u)|(actors[1].active?2u:0u);
+    return living&scene?living&scene:scene;
 }
 int mmx4_coop_split_camera_copy(unsigned seat,uint8_t layers[0xFC]) {
     if(!state || !mmx4_coop_split_views() || seat>1)return 0;
@@ -1488,10 +1504,10 @@ static int actor_bounds(CPUState *cpu,uint32_t address) {
     uint8_t canonical[CAMERA_BYTES];read_bytes(CAMERA,canonical,CAMERA_BYTES);
     Mmx4CoopViewActor actors[2];mmx4_coop_split_actors(actors);
     int owner=mmx4_coop_lifecycle_paired_door()?-1:mmx4_coop_lifecycle_script_owner();
-    unsigned visible=0;
+    unsigned visible=0,views=watched_views(actors,owner);
     uint32_t result=draw?0:1;bounds_call=1;
     for(unsigned seat=0;seat<2;++seat) {
-        if(!actors[seat].active || (owner>=0 && owner!=(int)seat))continue;
+        if(!(views&(1u<<seat)))continue;
         copy_camera(CAMERA,state+16u+seat*CAMERA_BYTES);
         uint32_t candidate=mmx4_coop_call(cpu,native,actor,cpu->gpr[5]);
         if(draw) {
@@ -1582,8 +1598,9 @@ static int frost_ice_range(CPUState *cpu,uint32_t address) {
     Mmx4CoopViewActor actors[2];mmx4_coop_split_actors(actors);
     uint32_t point=cpu->gpr[4];
     int owner=mmx4_coop_lifecycle_script_owner();
+    unsigned views=watched_views(actors,owner);
     for(unsigned seat=0;seat<2;++seat) {
-        if(!actors[seat].active || (owner>=0 && owner!=(int)seat))continue;
+        if(!(views&(1u<<seat)))continue;
         unsigned layer=seat?mmx4_coop_second_body()[0x14]:
             psx_mod_read_byte(MMX4_PLAYER+0x14);
         if(layer>=3)continue;

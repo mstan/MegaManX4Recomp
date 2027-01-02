@@ -445,6 +445,19 @@ uint32_t mmx4_coop_call(CPUState *cpu,uint32_t address,uint32_t a0,uint32_t a1) 
         psx_mod_write_byte(a0,0);
         return 0x10203040u;
     }
+    if(address==0x800B2544u || address==0x800B2698u) {
+        /* Original B2544/B2698 expire unless PLAYER holds weapon6/7, then
+         * follow PLAYER. B2544 binds its graphics from SCRATCH+1C. */
+        if(psx_mod_read_byte(MMX4_PLAYER+0x93)!=(address==0x800B2544u?6u:7u) ||
+           !psx_mod_read_byte(MMX4_PLAYER+0x5C)) {
+            psx_mod_write_byte(a0,0);psx_mod_write_byte(a0+3,0);return 0;
+        }
+        uint32_t assembly=psx_mod_read_word(0x1F80001Cu);
+        psx_mod_write_word(a0+0x3C,assembly+psx_mod_read_word(assembly+0x3C));
+        psx_mod_write_word(a0+8,psx_mod_read_word(MMX4_PLAYER+8));
+        psx_mod_write_byte(a0+3,1);
+        return 0x10203042u;
+    }
     if(address==HOVER_EFFECT) {
         /* Original B2AD0 expires the jets if their owner's pose is no
          * longer a hover/dash pose. Initialization binds its assembly. */
@@ -1764,6 +1777,26 @@ int main(void) {
     second[0x47]=0;
     CHECK(filter(HOVER_EFFECT)(&hover,HOVER_EFFECT) && !psx_mod_read_byte(EFFECT));
     invoke(EFFECT_ALLOC);CHECK(!filter(HOVER_EFFECT)(&hover,HOVER_EFFECT));
+
+    /* X/P2's weapon marks survive Zero/P1's unrelated selection, follow X,
+     * and expire when X changes weapon. Reuse clears ownership. */
+    for(unsigned weapon=6;weapon<=7;++weapon) {
+        uint32_t marks=weapon==6?0x800B2544u:0x800B2698u;
+        setup();second[2]=0;psx_mod_write_byte(MMX4_PLAYER+2,1);
+        second[0x93]=(uint8_t)weapon;psx_mod_write_byte(MMX4_PLAYER+0x93,0);
+        second_assembly=0x80112000u;psx_mod_write_word(0x1F80001Cu,0x80110000u);
+        allocated_actor=EFFECT;mmx4_coop_enter_second();invoke(EFFECT_ALLOC);mmx4_coop_leave_second();
+        psx_mod_write_word(0x8011003Cu,0x60);psx_mod_write_word(0x8011203Cu,0x80);
+        psx_mod_write_byte(EFFECT,0x21);psx_mod_write_byte(EFFECT+1,(uint8_t)(weapon+12u));
+        CPUState scan={.gpr={[4]=EFFECT}};
+        CHECK(filter(marks)(&scan,marks) && scan.gpr[2]==0x10203042u);
+        CHECK(psx_mod_read_byte(EFFECT+3) && psx_mod_read_word(EFFECT+8)==30u<<16);
+        CHECK(psx_mod_read_word(EFFECT+0x3C)==0x80112080u && !projected);
+        CHECK(psx_mod_read_word(0x1F80001Cu)==0x80110000u);
+        second[0x93]=0;
+        CHECK(filter(marks)(&scan,marks) && !psx_mod_read_byte(EFFECT));
+        invoke(EFFECT_ALLOC);CHECK(!filter(marks)(&scan,marks));
+    }
 
     /* X/P2's shared delayed release must use X's body and private pool,
      * without consuming Zero/P1's shot accounting. Reuse clears ownership. */

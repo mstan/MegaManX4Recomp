@@ -91,10 +91,11 @@ new diagnostic session with a `baseline.pst` file.
 
 ## Send a useful bug report
 
-1. Enable **Mods → Playtest Diagnostics → Input Display and Recording** before
-   local play. For netplay, the host enables **X + Zero Co-op → Netplay diagnostic
-   recording** for both peers before starting the match. Both default off. The
-   input display shows P1/P2's accepted buttons and **REC** while recording.
+1. Recording is on by default. Local play uses **Mods → Diagnostics → Input
+   Recording**; netplay uses **X + Zero Co-op → Netplay diagnostic recording**,
+   which the host sets for both peers before starting the match. Either can be
+   turned off there. The separate, optional **Input Display** shows P1/P2's
+   accepted buttons and **REC** while recording.
    Existing explicit recording preferences are preserved when updating.
 2. Reproduce the problem and note the stage, which player led, and the
    approximate video timestamp. New recordings identify the release and
