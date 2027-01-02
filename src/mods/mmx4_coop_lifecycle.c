@@ -1406,6 +1406,8 @@ unsigned mmx4_coop_lifecycle_menu_fade(uint32_t buffer) {
     if(!fading && personal_active && personal_initialized && menu_active &&
        personal_menu[0].native[4]==2 &&
        personal_menu[0].native[5]<=2)return 255;
+    /* The fade task retires black one frame before 80020060 leaves minor1. */
+    if(!fading && psx_mod_read_byte(PLAY)==6 && psx_mod_read_byte(PLAY+1)==1)return 255;
     if(!fading)return 0;
     /* 80012A3C has already built this frame's subtractive TILE in the shared
      * ordering table. Reuse its displayed shade, without ticking the task. */

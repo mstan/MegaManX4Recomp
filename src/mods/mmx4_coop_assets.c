@@ -13,6 +13,18 @@ uint16_t mmx4_coop_palette_lighting(uint16_t color,const uint16_t amounts[3],uns
     }
     return result;
 }
+int mmx4_coop_world_pass(unsigned mode,unsigned minor,unsigned body,unsigned menu) {
+    /* Room setup commits mode6 before initializing the primary body. The
+     * still-retained partner belongs to the old world until that boundary. */
+    if(mode!=6 || !body)return 0;
+    /* Minor1 is the fade after a death or a stage exit: 80020060 goes on
+     * updating and drawing the old world until it is black. Without the
+     * partner there, his HUD vanishes and his death rings change color.
+     * Native pause fades draw the world while gameplay remains in minor2.
+     * Keep both seats in those world passes. Options and Quit Game own
+     * frontend backdrops; neither may inherit a partner world sprite. */
+    return minor<=1 || (minor==2 && menu<5);
+}
 int mmx4_coop_character_palette_offset(uint16_t clut) {
     /* Native upload rectangle 800F1658 is (0,480,256,8), whereas encoded
      * PSX CLUT rows have a 1024-pixel stride. Only its first two rows are

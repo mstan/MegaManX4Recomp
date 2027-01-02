@@ -68,7 +68,7 @@ void mmx4_coop_split_local_explosion_palette(CPUState *cpu,const uint8_t camera[
      * colors, upload flags and working palettes restore with that scope. */
     if(!state || !mmx4_coop_split_views() || !mmx4_coop_ready() || mmx4_coop_projected() ||
        !psx_mod_local_view_scope() || psx_mod_read_byte(MMX4_PLAY)!=6 ||
-       psx_mod_read_byte(MMX4_PLAY+1) || psx_mod_read_byte(MMX4_PLAY+12) ||
+       psx_mod_read_byte(MMX4_PLAY+1)>1 || psx_mod_read_byte(MMX4_PLAY+12) ||
        psx_mod_read_byte(MMX4_PLAY+0x0F) || psx_mod_read_byte(MMX4_PLAY+0x10) ||
        psx_mod_read_byte(0x80175E9Cu) || !psx_mod_read_half(0x80175EA0u) ||
        psx_mod_read_half(0x80175EA0u)>31 ||

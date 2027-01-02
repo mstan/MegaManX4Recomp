@@ -1062,6 +1062,14 @@ static int simultaneous_menu_exit(void) {
         CHECK(!personal_active && !mmx4_coop_lifecycle_resuming_world() && !psx_mod_read_byte(PLAY+1));
         CHECK(world_calls==1 && !projected && !late_menu_assets);
         CHECK(!mmx4_coop_lifecycle_menu_fade(0x80166CB0u));
+        /* A death's fade: the task's shade, then black until the loader. */
+        psx_mod_write_byte(PLAY+1,1);psx_mod_write_byte(0x80141BDCu,255);
+        CHECK(mmx4_coop_lifecycle_menu_fade(0x80166CB0u)==128);
+        psx_mod_write_byte(0x80141BDCu,0);
+        CHECK(mmx4_coop_lifecycle_menu_fade(0x80166CB0u)==255);
+        psx_mod_write_byte(PLAY,5);psx_mod_write_byte(PLAY+1,0);
+        CHECK(!mmx4_coop_lifecycle_menu_fade(0x80166CB0u));
+        psx_mod_write_byte(PLAY,6);
     }
     reset();return 0;
 }

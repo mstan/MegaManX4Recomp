@@ -1793,7 +1793,8 @@ static void frost_ice_ranges(CPUState *cpu) {
 static void local_explosion_flash(CPUState *cpu) {
     uint8_t camera[0xFC]={0};
     const uint32_t actor=0x80142F98u;
-    for(unsigned test=0;test<17;++test) {
+    for(unsigned test=0;test<18;++test) {
+        const int removed=test<2 || test==15;
         memset(ram+(actor&0x1FFFFFu),0,32*0x30);
         split=ready=local_scope=1;projected=0;
         psx_mod_write_byte(MMX4_PLAY,6);psx_mod_write_byte(MMX4_PLAY+1,0);
@@ -1816,7 +1817,8 @@ static void local_explosion_flash(CPUState *cpu) {
         if(test==12)psx_mod_write_byte(MMX4_PLAY+0x10,1);
         if(test==13)psx_mod_write_byte(0x80175E9Cu,1); /* Subtractive fade. */
         if(test==14)projected=1;
-        if(test==15)psx_mod_write_byte(MMX4_PLAY+1,1);
+        if(test==15)psx_mod_write_byte(MMX4_PLAY+1,1); /* Private views go on in the death fade. */
+        if(test==17)psx_mod_write_byte(MMX4_PLAY+1,2);
         if(test==16) { /* A second nearby explosion must retain the flash. */
             psx_mod_write_byte(actor+0x30,1);psx_mod_write_byte(actor+0x31,28);
             psx_mod_write_byte(actor+0x34,1);psx_mod_write_half(actor+0x3A,160);
@@ -1824,8 +1826,8 @@ static void local_explosion_flash(CPUState *cpu) {
         }
         CPUState before=*cpu;palette_rebuilds=palette_uploads=0;
         mmx4_coop_split_local_explosion_palette(cpu,camera);
-        CHECK(palette_rebuilds==(test<2) && palette_uploads==(test<2));
-        CHECK(psx_mod_read_half(0x80175EA0u)==(test<2?0:31));
+        CHECK(palette_rebuilds==removed && palette_uploads==removed);
+        CHECK(psx_mod_read_half(0x80175EA0u)==(removed?0:31));
         CHECK(!memcmp(cpu,&before,sizeof before));
     }
     /* The small looping red pulse uses the native camera rather than the

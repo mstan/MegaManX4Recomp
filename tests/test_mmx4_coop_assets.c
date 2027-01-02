@@ -129,6 +129,16 @@ int main(int argc,char **argv) {
     CHECK(!mmx4_coop_same_asset(&shorter,&changed)&&!mmx4_coop_same_asset(&longer,&changed));
     shorter.type=longer.type=4;
     CHECK(!mmx4_coop_same_asset(&shorter,&longer)&&mmx4_coop_same_asset(&longer,&longer));
+    for(unsigned menu=0;menu<8;++menu) {
+        CHECK(mmx4_coop_world_pass(6,0,1,menu));
+        CHECK(mmx4_coop_world_pass(6,1,3,menu)); /* fade after a death */
+        CHECK(!!mmx4_coop_world_pass(6,2,1,menu)==(menu<5));
+        for(unsigned minor=0;minor<3;++minor) {
+            CHECK(!mmx4_coop_world_pass(6,minor,0,menu)); /* next room, no body yet */
+            CHECK(!mmx4_coop_world_pass(5,minor,1,menu));
+        }
+    }
+    CHECK(!mmx4_coop_world_pass(6,3,1,0) && !mmx4_coop_world_pass(6,7,1,0));
     for(int i=1;i<argc;++i)CHECK(!original(argv[i]));
     puts("co-op asset checks passed");return 0;
 }
