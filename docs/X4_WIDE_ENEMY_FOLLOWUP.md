@@ -56,10 +56,11 @@ Enemies that act outside the picture
 `psx_mod_widescreen_x_margin` is the most one side can ever show: both extra
 widths, because the picture moves to one side at a room's end. Creation, the
 lifetime test 8002B1E8 and the draw test 8002B318 used it on both sides all the
-time. In the middle of a 16:9 room, enemies were therefore awake up to 85 pixels
-outside the picture (154 at 21:9), where the original allows 32, and laser
-turrets and walkers fired from there. It showed most in the eight sections that
-got the wide scan in 1.0.39, above all Final Weapon.
+time. Laser turrets and walkers only act once the draw test passes, at 32 pixels
+outside the original view. In the middle of a room they passed it up to 85 pixels
+outside the picture at 16:9 and 152 at 21:9. It showed most in the eight sections
+that got the wide scan in 1.0.39, above all Final Weapon 1: turrets there fired
+from 69 and 152 pixels outside, and now from at most 34.
 
 `mmx4_widescreen_reveal` now gives what each side really shows, from the camera
 and the room's limits, and all three use it. Creation still starts 48 pixels
