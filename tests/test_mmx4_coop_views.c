@@ -52,6 +52,14 @@ int main(void) {
         now[0]=968*PX;old[0]=968*PX;now[1]=1340*PX;old[1]=1337*PX;
         CHECK(mmx4_coop_team_held(now,old,960,0,106)==0);
         CHECK(mmx4_coop_team_held(now,old,960,53,53)==2u);
+        /* Nobody leaves a partner the picture no longer shows (Magma
+         * Dragoon's lock), even where there is room left ahead. */
+        now[0]=old[0]=906*PX;now[1]=1190*PX;old[1]=1187*PX;
+        CHECK(mmx4_coop_team_held(now,old,960,53,53)==2u);
+        now[0]=old[0]=907*PX;CHECK(mmx4_coop_team_held(now,old,960,53,53)==0);
+        /* At the start of a room he may stand at its very edge. */
+        now[0]=old[0]=968*PX;now[1]=1340*PX;old[1]=1337*PX;
+        CHECK(mmx4_coop_team_held(now,old,960,0,106)==0);
         /* Within the original distance nobody is held, wherever the view is. */
         now[0]=300*PX;old[0]=303*PX;now[1]=500*PX;old[1]=497*PX;
         CHECK(mmx4_coop_team_held(now,old,960,53,53)==0);

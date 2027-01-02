@@ -32,13 +32,17 @@ int mmx4_coop_views_requested(int online,const char *cameras) {
 unsigned mmx4_coop_team_held(const int32_t now[2],const int32_t old[2],int camera_x,int left,int right) {
     /* Centred on the pair, 240 pixels leave both heroes 40 pixels inside the
      * original view. A wider view keeps the same border at its own edges,
-     * also where the camera stops at the end of a room. */
+     * also where the camera stops at the end of a room. Nobody walks on once
+     * the partner is out of the picture: a boss room's lock moves the camera
+     * away from a hero who is still behind. */
     int ahead=now[0]>now[1]?0:1;
     if((int64_t)now[ahead]-now[!ahead]<=240*65536)return 0;
-    int wide=left>0 || right>0;
+    int all=left<=0 && right<=0;
     unsigned held=0;
-    if(now[ahead]>old[ahead] && (!wide || now[ahead]>(camera_x+280+right)*(int64_t)65536))held|=1u<<ahead;
-    if(now[!ahead]<old[!ahead] && (!wide || now[!ahead]<(camera_x+40-left)*(int64_t)65536))held|=1u<<!ahead;
+    int64_t first=(camera_x-left)*(int64_t)65536,last=(camera_x+320+right)*(int64_t)65536,border=40*65536;
+    if(now[!ahead]<first || now[ahead]>last)all=1;
+    if(now[ahead]>old[ahead] && (all || now[ahead]>last-border))held|=1u<<ahead;
+    if(now[!ahead]<old[!ahead] && (all || now[!ahead]<first+border))held|=1u<<!ahead;
     return held;
 }
 int mmx4_coop_view_death_bottom(int camera_y,int room_maximum_y) {
