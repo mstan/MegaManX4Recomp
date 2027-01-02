@@ -2013,6 +2013,81 @@ int main(void) {
         CHECK((psx_mod_read_byte(PLAY+1)==1)==(gate<2));
         CHECK(!memcmp(ram+(PLAYER&0x1FFFFFu),original,sizeof original) && !projected);
     }
+    /* P2 falls last: P1's finished corpse may not start the retry before
+     * P2's own death (state2) has run to state3. Every other case keeps the
+     * native result, so a pending retry can never be held for good. */
+    for(unsigned campaign=0;campaign<2;++campaign)for(unsigned gate=0;gate<10;++gate) {
+        const unsigned held=gate<2 || gate==9;
+        reset();psx_mod_write_byte(PLAY+0x43,(uint8_t)campaign);
+        psx_mod_write_byte(PLAYER+2,(uint8_t)campaign);p2[2]=(uint8_t)(campaign^1u);
+        psx_mod_write_byte(PLAYER+0x5C,0);psx_mod_write_byte(PLAYER+4,3);
+        psx_mod_write_byte(PLAY+0x1C,1);p2[0]=1;p2[0x5C]=0;p2[4]=2;
+        switch(gate) {
+        case 1:p2[0x5C]=0x80;break; /* fatal hit, invulnerable bit still set */
+        case 2:p2[4]=3;break;
+        case 3:p2[0]=0;break;
+        case 4:departed=1;break;
+        case 5:psx_mod_write_byte(PLAY+0x0F,1);break;
+        case 6:local_view=1;break;
+        case 7:ready=0;break;
+        case 8:warp_owner=0;warp_phase=1;break;
+        case 9:p2[4]=1;break; /* hit after its update: state2 follows this frame */
+        }
+        uint8_t original[0xE4];read_bytes(PLAYER,original,sizeof original);
+        cpu.gpr[3]=3;stage_completed_predicate(&cpu,0x80020018u);
+        if((cpu.gpr[3]==2)!=held)printf("last death: campaign %u gate %u\n",campaign,gate);
+        CHECK(cpu.gpr[3]==(held?2u:3u));
+        CHECK(!memcmp(ram+(PLAYER&0x1FFFFFu),original,sizeof original) && !projected);
+        if(held) {
+            mmx4_coop_call(&cpu,0x8001FF8Cu,PLAY,0);
+            if(psx_mod_read_byte(PLAY+1))printf("last death: campaign %u gate %u started the retry\n",campaign,gate);
+            CHECK(!psx_mod_read_byte(PLAY+1));
+            p2[4]=3;mmx4_coop_call(&cpu,0x8001FF8Cu,PLAY,0);
+            CHECK(psx_mod_read_byte(PLAY+1)==1);
+        }
+    }
+    /* The same, frame by frame, with the energy/state pairs the original code
+     * passes through. 80033BC8 turns energy80 into 0/state2 in the seat's own
+     * update; 80035A6C's timers then end in state3 wherever the body is.
+     * The retry starts in the first frame both seats have finished. */
+    {
+        enum {F=7};
+        static const struct {const char *name;uint8_t p1[F][2],p2[F][2],hold[F],lives;} deaths[]={
+            /* a hit, a fall (80027BE4) or a destroyed vehicle arrives after the update */
+            {"hit, P1 long dead",{{0,3},{0,3},{0,3},{0,3},{0,3},{0,3},{0,3}},
+                {{1,1},{0x80,1},{0,2},{0,2},{0,2},{0,2},{0,3}},{0},2},
+            {"no life left",{{0,3},{0,3},{0,3},{0,3},{0,3},{0,3},{0,3}},
+                {{1,1},{0x80,1},{0,2},{0,2},{0,2},{0,2},{0,3}},{0},0},
+            /* the camera keeps writing energy80 while the body lies below the room */
+            {"pit",{{0,3},{0,3},{0,3},{0,3},{0,3},{0,3},{0,3}},
+                {{16,1},{0x80,1},{0x80,2},{0x80,2},{0x80,2},{0x80,2},{0x80,3}},{0},2},
+            /* spikes and crushing are found inside the update itself */
+            {"spikes or crush",{{0,3},{0,3},{0,3},{0,3},{0,3},{0,3},{0,3}},
+                {{16,1},{16,1},{0,2},{0,2},{0,2},{0,2},{0,3}},{0},2},
+            /* PLAY+10 suspends player updates, as it does for one player */
+            {"hit before a dialogue",{{0,3},{0,3},{0,3},{0,3},{0,3},{0,3},{0,3}},
+                {{1,1},{0x80,1},{0x80,1},{0x80,1},{0,2},{0,2},{0,3}},{0,1,1,1,0,0,0},2},
+            {"both in one frame",{{1,1},{0x80,1},{0,2},{0,2},{0,2},{0,2},{0,3}},
+                {{1,1},{0x80,1},{0,2},{0,2},{0,2},{0,2},{0,3}},{0},2},
+            {"P2 one frame later",{{1,1},{0x80,1},{0,2},{0,2},{0,2},{0,3},{0,3}},
+                {{1,1},{1,1},{0x80,1},{0,2},{0,2},{0,2},{0,3}},{0},2},
+            {"P1 last",{{1,1},{0x80,1},{0,2},{0,2},{0,2},{0,2},{0,3}},
+                {{0,3},{0,3},{0,3},{0,3},{0,3},{0,3},{0,3}},{0},2},
+        };
+        for(unsigned d=0;d<sizeof deaths/sizeof deaths[0];++d)for(unsigned campaign=0;campaign<2;++campaign) {
+            reset();psx_mod_write_byte(PLAY+0x43,(uint8_t)campaign);
+            psx_mod_write_byte(PLAYER+2,(uint8_t)campaign);p2[2]=(uint8_t)(campaign^1u);
+            psx_mod_write_byte(PLAY+0x44,deaths[d].lives);
+            for(unsigned f=0;f<F;++f) {
+                psx_mod_write_byte(PLAYER+0x5C,deaths[d].p1[f][0]);psx_mod_write_byte(PLAYER+4,deaths[d].p1[f][1]);
+                p2[0]=1;p2[0x5C]=deaths[d].p2[f][0];p2[4]=deaths[d].p2[f][1];
+                psx_mod_write_byte(PLAY+0x10,deaths[d].hold[f]);
+                mmx4_coop_call(&cpu,0x8001FF8Cu,PLAY,0);
+                if((psx_mod_read_byte(PLAY+1)==1)!=(f==F-1))printf("%s: campaign %u frame %u\n",deaths[d].name,campaign,f);
+                CHECK((psx_mod_read_byte(PLAY+1)==1)==(f==F-1));
+            }
+        }
+    }
     reset();psx_mod_write_byte(PLAY+12,7);psx_mod_write_byte(PLAYER+4,3);
     psx_mod_write_byte(PLAYER+0x5C,0);p2[10]=0xD1;p2[11]=0x18;
     cpu.gpr[2]=438;storm_survivor_exit(&cpu,0x800DA44Cu);
