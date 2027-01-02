@@ -1780,7 +1780,8 @@ static void frost_ice_ranges(CPUState *cpu) {
     script_owner=1;CHECK(invoke(cpu,0x800B9E54u));script_owner=-1;
     second[4]=2;CHECK(!invoke(cpu,0x800B9E54u));second[4]=1;
     psx_mod_write_byte(MMX4_PLAYER+4,2);CHECK(invoke(cpu,0x800B9E54u));
-    second[4]=2;CHECK(!invoke(cpu,0x800B9E54u));second[4]=1;
+    /* B9E54 never asks who lives: the last views keep their ice. */
+    second[4]=2;CHECK(invoke(cpu,0x800B9E54u));second[4]=1;
     second[0x14]=1;actor_position(saved_camera(1,1),4000,1800);
     CHECK(!invoke(cpu,0x800B9E54u));
     psx_mod_write_half(point,4600);psx_mod_write_half(point+2,1900);
@@ -1792,7 +1793,8 @@ static void frost_ice_ranges(CPUState *cpu) {
 static void local_explosion_flash(CPUState *cpu) {
     uint8_t camera[0xFC]={0};
     const uint32_t actor=0x80142F98u;
-    for(unsigned test=0;test<17;++test) {
+    for(unsigned test=0;test<18;++test) {
+        const int removed=test<2 || test==15;
         memset(ram+(actor&0x1FFFFFu),0,32*0x30);
         split=ready=local_scope=1;projected=0;
         psx_mod_write_byte(MMX4_PLAY,6);psx_mod_write_byte(MMX4_PLAY+1,0);
@@ -1815,7 +1817,8 @@ static void local_explosion_flash(CPUState *cpu) {
         if(test==12)psx_mod_write_byte(MMX4_PLAY+0x10,1);
         if(test==13)psx_mod_write_byte(0x80175E9Cu,1); /* Subtractive fade. */
         if(test==14)projected=1;
-        if(test==15)psx_mod_write_byte(MMX4_PLAY+1,1);
+        if(test==15)psx_mod_write_byte(MMX4_PLAY+1,1); /* Private views go on in the death fade. */
+        if(test==17)psx_mod_write_byte(MMX4_PLAY+1,2);
         if(test==16) { /* A second nearby explosion must retain the flash. */
             psx_mod_write_byte(actor+0x30,1);psx_mod_write_byte(actor+0x31,28);
             psx_mod_write_byte(actor+0x34,1);psx_mod_write_half(actor+0x3A,160);
@@ -1823,8 +1826,8 @@ static void local_explosion_flash(CPUState *cpu) {
         }
         CPUState before=*cpu;palette_rebuilds=palette_uploads=0;
         mmx4_coop_split_local_explosion_palette(cpu,camera);
-        CHECK(palette_rebuilds==(test<2) && palette_uploads==(test<2));
-        CHECK(psx_mod_read_half(0x80175EA0u)==(test<2?0:31));
+        CHECK(palette_rebuilds==removed && palette_uploads==removed);
+        CHECK(psx_mod_read_half(0x80175EA0u)==(removed?0:31));
         CHECK(!memcmp(cpu,&before,sizeof before));
     }
     /* The small looping red pulse uses the native camera rather than the
@@ -2119,6 +2122,32 @@ int main(void) {
     actor_position(ACTOR,100,2000);invoke(&cpu,0x8002B288u);
     CHECK(!psx_mod_read_byte(ACTOR+3) && !psx_mod_read_half(CAMERA+10));
     actor_context=0;mmx4_coop_leave_second();
+    /* The last hero's explosion belongs to the view that hero left behind.
+     * With P1 down first, both panes keep P2's camera; heroes who fall in
+     * the same frame keep one camera each. Distant actors stay rejected. */
+    uint8_t last_view[0xFC];
+    for(unsigned order=0;order<2;++order) {
+        uint8_t first_state=psx_mod_read_byte(MMX4_PLAYER+4);
+        psx_mod_write_byte(MMX4_PLAYER+4,2);
+        if(!order) {mmx4_coop_split_camera_prepare(1);mmx4_coop_split_camera(&cpu,1);}
+        uint8_t alive_state=second[4];second[4]=2;
+        CHECK(!mmx4_coop_alive(0) && !mmx4_coop_alive(1));
+        CHECK(mmx4_coop_split_view_seat(0)==(order?0u:1u) && mmx4_coop_split_view_seat(1)==1);
+        CHECK(mmx4_coop_split_camera_copy(0,view) && mmx4_coop_split_camera_copy(1,last_view));
+        CHECK((memcmp(view,last_view,sizeof view)==0)==!order);
+        int rings_x=(int16_t)((unsigned)last_view[10]|(unsigned)last_view[11]<<8)+160;
+        int rings_y=(int16_t)((unsigned)last_view[14]|(unsigned)last_view[15]<<8)+120;
+        actor_position(ACTOR,rings_x,rings_y);
+        cpu.gpr[4]=ACTOR;cpu.gpr[5]=cpu.gpr[6]=8;
+        CHECK(!invoke(&cpu,0x8002B1E8u));
+        CHECK(invoke(&cpu,0x8002B318u) && psx_mod_read_byte(ACTOR+3));
+        actor_position(ACTOR,rings_x+4000,rings_y);CHECK(invoke(&cpu,0x8002B1E8u));
+        second[4]=alive_state;psx_mod_write_byte(MMX4_PLAYER+4,first_state);
+        mmx4_coop_split_reset();
+        for(unsigned offset=0;offset<sizeof canonical;++offset)psx_mod_write_byte(CAMERA+offset,canonical[offset]);
+        mmx4_coop_split_camera(&cpu,0);
+    }
+    cpu.gpr[4]=ACTOR;cpu.gpr[5]=cpu.gpr[6]=64;
     actor_position(ACTOR,1200,2000);local_scope=1;
     CHECK(invoke(&cpu,0x8002B1E8u));local_scope=0;
     script_owner=0;CHECK(invoke(&cpu,0x8002B1E8u));

@@ -9,6 +9,9 @@ int mmx4_coop_character_palette_offset(uint16_t clut);
 /* Native8002A484's clamped RGB additions/subtractions. Amounts retain their
  * packed channel positions; bits0..2 select subtraction for R/G/B. */
 uint16_t mmx4_coop_palette_lighting(uint16_t color,const uint16_t amounts[3],unsigned subtract);
+/* Does the native frame draw the stage world with its heroes? mode/minor are
+ * PLAY+0/+1, body is the primary hero's state, menu the pause page. */
+int mmx4_coop_world_pass(unsigned mode,unsigned minor,unsigned body,unsigned menu);
 /* Original SLUS-00561 ARC descriptor/sector format, loader 80013E68. */
 int mmx4_coop_arc_asset(const uint8_t *data, size_t size, unsigned member, Mmx4Asset *out);
 /* Same type and content. Message banks (0x15) may differ in the zeros after

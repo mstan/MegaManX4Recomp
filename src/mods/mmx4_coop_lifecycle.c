@@ -1406,6 +1406,8 @@ unsigned mmx4_coop_lifecycle_menu_fade(uint32_t buffer) {
     if(!fading && personal_active && personal_initialized && menu_active &&
        personal_menu[0].native[4]==2 &&
        personal_menu[0].native[5]<=2)return 255;
+    /* The fade task retires black one frame before 80020060 leaves minor1. */
+    if(!fading && psx_mod_read_byte(PLAY)==6 && psx_mod_read_byte(PLAY+1)==1)return 255;
     if(!fading)return 0;
     /* 80012A3C has already built this frame's subtractive TILE in the shared
      * ordering table. Reuse its displayed shade, without ticking the task. */
@@ -1942,6 +1944,20 @@ static void completed_survivor_exit(CPUState *cpu,uint32_t address) {
        cpu->gpr[3]!=3) {
         cpu->gpr[3]=3;
         psx_mod_counter_add("mmx4.coop.survivor-completed-exits",1);
+    }
+    /* The same predicate starts the retry. P1's old corpse already has
+     * state3 when P2 falls last, so the fade would begin on P2's first death
+     * frame and the restart would cut the sequence short. Wait for P2's own
+     * state3, as retail waits for PLAYER's. The first frame after the fatal
+     * hit still has state1: P2's update sets state2 later in that frame. */
+    if(mmx4_coop_ready() && !mmx4_coop_projected() && !psx_mod_local_view_scope() &&
+       psx_mod_read_byte(PLAY)==6 && !psx_mod_read_byte(PLAY+1) &&
+       (int8_t)psx_mod_read_byte(PLAY+0x0F)<=0 &&
+       !(psx_mod_read_byte(PLAYER+0x5C)&127u) && !departed &&
+       !mmx4_coop_lifecycle_hidden(1) && body[0] && !(body[0x5C]&127u) &&
+       body[4]!=3 && cpu->gpr[3]==3) {
+        cpu->gpr[3]=2;
+        psx_mod_counter_add("mmx4.coop.last-death-frames",1);
     }
 }
 static void storm_survivor_exit(CPUState *cpu,uint32_t address) {

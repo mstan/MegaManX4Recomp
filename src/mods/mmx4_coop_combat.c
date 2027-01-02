@@ -399,6 +399,9 @@ static int personal_effect(CPUState *cpu,uint32_t address) {
      * This deferred pass must use the allocating X, even with Zero/P1.
      * Type33's boot jets bind SCRATCH+1C and follow the owner's animation
      * frame/position. Reading the other hero's pose deletes them immediately.
+     * Type18 is X's Aiming Laser scan mark, type19 the charged Double
+     * Cyclone flash (80039378). Both expire unless PLAYER holds their
+     * weapon, then follow its position.
      * Type 7 follows PLAYER/Double. Type 2 is X's delayed charge release:
      * it uses the owner's assembly/pose, then allocates a native projectile
      * at 800AF0A4. Keep that allocation in the owner's private shot pool.
@@ -1017,6 +1020,8 @@ PSX_MOD_CONSTRUCTOR(mmx4_register_coop_combat) {
     psx_mod_register_function_filter_plugin(COOP_ID,0x800AED18u,personal_effect);
     psx_mod_register_function_filter_plugin(COOP_ID,0x800AF22Cu,personal_effect);
     psx_mod_register_function_filter_plugin(COOP_ID,0x800AEED8u,personal_effect);
+    psx_mod_register_function_filter_plugin(COOP_ID,0x800B2544u,personal_effect);
+    psx_mod_register_function_filter_plugin(COOP_ID,0x800B2698u,personal_effect);
     psx_mod_register_function_filter_plugin(COOP_ID,0x800B28CCu,personal_effect);
     psx_mod_register_function_filter_plugin(COOP_ID,0x800B2A3Cu,personal_effect);
     psx_mod_register_function_filter_plugin(COOP_ID,0x800B2AD0u,personal_effect);

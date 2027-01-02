@@ -81,8 +81,8 @@ the original loading routines. Music and cutscenes retain their normal timing.
 </p>
 
 Offline co-op also supports **save states (F7)** and **rewind (F8)** when enabled.
-The Mods page includes widescreen, character codes and optional input display
-and diagnostic recording, **off by default**. [Controls, saves and reporting guide →](docs/PLAYTESTING.md)
+The Mods page includes widescreen, character codes, an optional input display
+and **Input Recording**, which is on by default and can be turned off. [Controls, saves and reporting guide →](docs/PLAYTESTING.md)
 
 Optional language mods offer **Spanish** and **Brazilian Portuguese** dialogue
 using the game's own font. Supply your Japanese Rockman X4 disc to choose
@@ -106,9 +106,9 @@ reports remain under investigation.
 [Check the burndown](docs/COOP_PLAYTEST_FEEDBACK_20261010.md) or
 [report a bug](https://github.com/mstan/MegaManX4Recomp/issues).
 
-To record a bug, enable **Playtest Diagnostics → Input Display and Recording**
-before local play. For netplay, the host enables **X + Zero Co-op → Netplay
-diagnostic recording** for both peers. Both recording options default off.
+Bugs are recorded by default: local play through **Mods → Diagnostics → Input
+Recording**, netplay through **X + Zero Co-op → Netplay diagnostic recording**,
+which the host sets for both peers. Turn either off there if you do not want it.
 Reproduce the problem, quit normally,
 and zip `saves/diagnostics` beside the executable or AppImage. Include a video
 and the release version; for netplay, collect both computers' logs. These

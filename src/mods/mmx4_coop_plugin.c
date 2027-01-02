@@ -735,18 +735,21 @@ static void constrain_team(CPUState *cpu,uint32_t address) {
         }
     }
 }
+/* Nobody is left to follow: the native death sequence and its fade. */
+static int team_fallen(void) {
+    return mmx4_coop_ready() && psx_mod_read_byte(PLAY)==6 && psx_mod_read_byte(PLAY+1)<=1 &&
+       !mmx4_coop_alive(0) && !mmx4_coop_alive(1) &&
+       mmx4_coop_lifecycle_script_owner()<0 &&
+       (psx_mod_read_byte(PLAYER+4)>=2 || second.body[4]>=2 ||
+        !(psx_mod_read_byte(PLAYER+0x5C)&127u) || !(second.body[0x5C]&127u));
+}
 static int camera_update(CPUState *cpu,uint32_t address) {
     if(camera_update_call || projected)return 0;
     /* With no survivor, falling back to the singleton camera follows P1's
      * old corpse after a P2-led climb. Keep the last view through the native
      * death sequence; the stage loader will initialize the respawn camera.
      * Healthy players hidden by a shared scene must retain that scene's pan. */
-    if(mmx4_coop_ready() && psx_mod_read_byte(PLAY)==6 && psx_mod_read_byte(PLAY+1)<=1 &&
-       !mmx4_coop_alive(0) && !mmx4_coop_alive(1) &&
-       mmx4_coop_lifecycle_script_owner()<0 &&
-       (psx_mod_read_byte(PLAYER+4)>=2 || second.body[4]>=2 ||
-        !(psx_mod_read_byte(PLAYER+0x5C)&127u) || !(second.body[0x5C]&127u)))
-        return mmx4_coop_finish(cpu,0);
+    if(team_fallen())return mmx4_coop_finish(cpu,0);
     if(!camera_world_ready())return 0;
     constrain_team(cpu,address);
     int scene_owner=mmx4_coop_lifecycle_script_owner();
@@ -1217,14 +1220,8 @@ static uint16_t ui_tile(unsigned character,uint16_t page,uint16_t clut,uint16_t 
 #include "mmx4_coop_frontend.inc"
 #include "mmx4_coop_awards.inc"
 static int world_draw_visible(void) {
-    /* Room setup commits mode6 before initializing the primary body. The
-     * still-retained partner belongs to the old world until that boundary. */
-    if(psx_mod_read_byte(PLAY)!=6 || !psx_mod_read_byte(PLAYER+4))return 0;
-    unsigned phase=psx_mod_read_byte(PLAY+1);
-    /* Native pause fades draw the world while gameplay remains in minor2.
-     * Keep both seats in those world passes. Options and Quit Game own
-     * frontend backdrops; neither may inherit a partner world sprite. */
-    return phase==0 || (phase==2 && psx_mod_read_byte(0x801754A5u)<5);
+    return mmx4_coop_world_pass(psx_mod_read_byte(PLAY),psx_mod_read_byte(PLAY+1),
+        psx_mod_read_byte(PLAYER+4),psx_mod_read_byte(0x801754A5u));
 }
 static int coop_hud(CPUState *cpu,uint32_t address) {
     if(hud_call || projected || !mmx4_coop_ready() || !world_draw_visible())return 0;
@@ -1683,6 +1680,11 @@ static int present_local_view(CPUState *cpu,uint32_t address) {
     int shared_menu=mmx4_coop_lifecycle_shared_menu();
     int paused_world=mmx4_coop_lifecycle_paused_world();
     int story=mmx4_coop_lifecycle_script_owner()>=0 && !paired;
+    /* The last death locks the scene (PLAY+1C), then fades in minor1, and
+     * the world is drawn throughout. Falling back to the canonical image
+     * there would change a pane's energy bar, and its camera when both
+     * heroes fell in different places. */
+    int fallen=team_fallen() && world_draw_visible();
     int local_menu=menu && !psx_mod_netplay_is_active();
     if(!local_view_call && !projected && !psx_mod_local_view_scope() &&
        !psx_mod_netplay_is_active()) {
@@ -1717,11 +1719,11 @@ static int present_local_view(CPUState *cpu,uint32_t address) {
      * images until the character menus take over. */
     if((!split_views && !menu && !(board && psx_mod_netplay_is_active())) || local_view_call || projected || inside ||
        (!board && !award && !mmx4_coop_ready()) ||
-       (!board && !award && (psx_mod_read_byte(PLAY)!=6 || (!menu && !paused_world && psx_mod_read_byte(PLAY+1)!=0))) ||
+       (!board && !award && (psx_mod_read_byte(PLAY)!=6 || (!menu && !paused_world && !fallen && psx_mod_read_byte(PLAY+1)!=0))) ||
        cpu->gpr[31]!=0x80012080u ||
        (!board && !award && psx_mod_read_byte(PLAY+0x0F)) ||
        (!board && !award && !menu && psx_mod_read_byte(PLAY+0x1C) && !mmx4_coop_lifecycle_initial_arrival() &&
-        !mmx4_coop_lifecycle_nova_active() && !paired && !story)) {
+        !mmx4_coop_lifecycle_nova_active() && !paired && !story && !fallen)) {
         return 0;
     }
     uint32_t buffer=psx_mod_read_word(0x80142F80u);
