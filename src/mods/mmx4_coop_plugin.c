@@ -1729,14 +1729,17 @@ static int present_local_view(CPUState *cpu,uint32_t address) {
     uint32_t buffer=psx_mod_read_word(0x80142F80u);
     if(cpu->gpr[4]!=buffer+0x9Cu)return 0;
     local_view_call=1;
-    uint32_t result=guest(cpu,address,cpu->gpr[4],cpu->gpr[5]);
-    guest(cpu,0x800EA20Cu,0,0);
-    int port=psx_netplay_local_port();
-    unsigned seat=port>=0 && port<2?(unsigned)port:0;
-    local_view_seat=menu || story || board || award?seat:mmx4_coop_split_view_seat(seat);
     PSXModRenderPass rectangle={sizeof rectangle,0,
         psx_mod_read_half(buffer+0x14u),psx_mod_read_half(buffer+0x16u),
         psx_mod_read_half(buffer+0x18u),psx_mod_read_half(buffer+0x1Au)};
+    /* Each player's view is drawn over this scene below, on every frame. */
+    psx_mod_covered_scene_begin(&rectangle);
+    uint32_t result=guest(cpu,address,cpu->gpr[4],cpu->gpr[5]);
+    guest(cpu,0x800EA20Cu,0,0);
+    psx_mod_covered_scene_end();
+    int port=psx_netplay_local_port();
+    unsigned seat=port>=0 && port<2?(unsigned)port:0;
+    local_view_seat=menu || story || board || award?seat:mmx4_coop_split_view_seat(seat);
     uint32_t before=state_digest();
     LocalViewContext context;local_context_save(&context);
     int committed;
