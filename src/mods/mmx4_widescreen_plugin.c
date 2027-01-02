@@ -19,12 +19,14 @@ static uint32_t stamp_state;
 #define STAMP_PROBES 64u
 #define STAMP_STATE_BYTES (8u+STAMP_SLOTS*8u)
 static int object_pending, object_screen, supplemental_scan;
+static int looking; /* An actor is moved for one of its own bounds tests. */
+static unsigned scan_distance; /* Which records a supplemental scan is for. */
 static uint32_t view_object_begin;
 static int view_object_pending,view_object_screen,view_supplemental_scan;
 /* Background layer the pending object's sprites are placed on; 0: foreground. */
 static unsigned object_layer,view_object_layer;
 int mmx4_widescreen_snapshot_ready(void) {
-    return !supplemental_scan && !psx_mod_local_view_scope();
+    return !supplemental_scan && !looking && !psx_mod_local_view_scope();
 }
 int mmx4_widescreen_snapshot(Mmx4SnapshotIO *snapshot) {
     mmx4_snapshot_fixed(snapshot,arena);
@@ -35,7 +37,7 @@ int mmx4_widescreen_snapshot(Mmx4SnapshotIO *snapshot) {
     MMX4_SNAPSHOT_BOOL(snapshot,object_screen);
     mmx4_snapshot_fixed(snapshot,0); /* No suspended placement scan. */
     if(snapshot->mode==MMX4_SNAPSHOT_READ) {
-        supplemental_scan=0;
+        supplemental_scan=looking=0;
         view_object_begin=0;
         view_object_pending=view_object_screen=view_supplemental_scan=0;
         object_layer=view_object_layer=0;
@@ -300,43 +302,58 @@ static int find_arriving_screen(const PSXCapcomTileMap *map,int scroll) {
     int last=(int)map->right_screen;
     return last+1<(int)map->width && psx_capcom_floor_div(scroll+335,256)==last?last+1:0;
 }
+/* Camera limits of the room the wide picture stays inside. Returns whether they
+ * differ from the game's own. `camera` is a three-layer camera block. */
+static int room_limits(uint32_t camera,int *low,int *high) {
+    /* Eregion's first dragon locks follow at2976 while it shoots the
+     * door. This is a scripted camera lock, not a320px-wide room: the
+     * same authored stretch behind X still exists. Retain the section's
+     * native0..2976 world extent for presentation, borrowing reveal on
+     * the left at its right edge. Do not change native camera/physics
+     * limits or reveal beyond the unopened door. */
+    int first_door=psx_mod_read_byte(MMX4_PLAY)==6 &&
+        !psx_mod_read_byte(MMX4_PLAY+12) && !psx_mod_read_byte(MMX4_PLAY+13) &&
+        psx_mod_read_half(camera+0x1Cu)==2976 &&
+        psx_mod_read_half(camera+0x1Eu)==2976;
+    /* Native80028A48 applies horizontal quake after camera follow/clamp.
+     * Move the presentation bounds by that same signed phase offset:
+     * the inferred room anchor stays stable while native camera/packet
+     * movement still provides the authored shake. Otherwise crossing a
+     * limit briefly falls back to the centred wide view. */
+    int shake=(psx_mod_read_half(camera+0x34u)&0x10u) &&
+        (int8_t)psx_mod_read_byte(camera+0x3Eu)>=0 ?
+        (int8_t)psx_mod_read_byte(camera+0x45u):0;
+    int minimum=first_door?0:(int16_t)psx_mod_read_half(camera+0x1Eu);
+    int maximum=(int16_t)psx_mod_read_half(camera+0x1Cu);
+    int stage=(int8_t)psx_mod_read_byte(MMX4_PLAY+12u),section=(int8_t)psx_mod_read_byte(MMX4_PLAY+13u);
+    /* Split Mushroom's stairways are three320px pictures of a turning
+     * tower, not a wider room: keep the native view, in the centre. */
+    int stairs=stage==3 && psx_mod_read_byte(camera+4u)==2u && psx_mod_read_byte(camera+0x58u)==5u;
+    /* The last Sigma room is1040..1472. The game holds the camera at1104
+     * between his forms and leaves the limit open to the next room's art
+     * until he appears; the room itself never changes. */
+    int last_room=stage==12 && section==1 && minimum>=1040 &&
+        ((minimum==1056 && maximum==1728) || (maximum<=1152 &&
+          (int16_t)psx_mod_read_half(camera+14u)>=384));
+    if(stairs)minimum=maximum=(int16_t)psx_mod_read_half(camera+10u)-shake;
+    if(last_room) { minimum=1040;maximum=1152; }
+    *low=minimum+shake;*high=maximum+shake;
+    return first_door || shake || stairs || last_room;
+}
+void mmx4_widescreen_reveal(uint32_t camera,int *left,int *right) {
+    int low,high,extra=psx_mod_widescreen_view_x_margin();
+    *left=*right=0;
+    if(psx_mod_widescreen_x_margin()<=0)return;
+    (void)room_limits(camera,&low,&high);
+    WsViewAnchor view=ws_view_anchor(extra,(int16_t)psx_mod_read_half(camera+10u),low,high);
+    if(!psx_mod_read_byte(camera))view.left=view.right=extra;
+    *left=view.left;*right=view.right;
+}
 static void mmx4_bg_begin(CPUState *cpu, uint32_t address) {
     (void)address;
     if(!cpu->gpr[4]) {
-        /* Eregion's first dragon locks follow at2976 while it shoots the
-         * door. This is a scripted camera lock, not a320px-wide room: the
-         * same authored stretch behind X still exists. Retain the section's
-         * native0..2976 world extent for presentation, borrowing reveal on
-         * the left at its right edge. Do not change native camera/physics
-         * limits or reveal beyond the unopened door. */
-        int first_door=psx_mod_read_byte(MMX4_PLAY)==6 &&
-            !psx_mod_read_byte(MMX4_PLAY+12) && !psx_mod_read_byte(MMX4_PLAY+13) &&
-            psx_mod_read_half(LAYERS+0x1Cu)==2976 &&
-            psx_mod_read_half(LAYERS+0x1Eu)==2976;
-        /* Native80028A48 applies horizontal quake after camera follow/clamp.
-         * Move the presentation bounds by that same signed phase offset:
-         * the inferred room anchor stays stable while native camera/packet
-         * movement still provides the authored shake. Otherwise crossing a
-         * limit briefly falls back to the centred wide view. */
-        int shake=(psx_mod_read_half(LAYERS+0x34u)&0x10u) &&
-            (int8_t)psx_mod_read_byte(LAYERS+0x3Eu)>=0 ?
-            (int8_t)psx_mod_read_byte(LAYERS+0x45u):0;
-        int minimum=first_door?0:(int16_t)psx_mod_read_half(LAYERS+0x1Eu);
-        int maximum=(int16_t)psx_mod_read_half(LAYERS+0x1Cu);
-        int stage=(int8_t)psx_mod_read_byte(MMX4_PLAY+12u),section=(int8_t)psx_mod_read_byte(MMX4_PLAY+13u);
-        /* Split Mushroom's stairways are three320px pictures of a turning
-         * tower, not a wider room: keep the native view, in the centre. */
-        int stairs=stage==3 && psx_mod_read_byte(LAYERS+4u)==2u && psx_mod_read_byte(LAYERS+0x58u)==5u;
-        /* The last Sigma room is1040..1472. The game holds the camera at1104
-         * between his forms and leaves the limit open to the next room's art
-         * until he appears; the room itself never changes. */
-        int last_room=stage==12 && section==1 && minimum>=1040 &&
-            ((minimum==1056 && maximum==1728) || (maximum<=1152 &&
-              (int16_t)psx_mod_read_half(LAYERS+14u)>=384));
-        if(stairs)minimum=maximum=(int16_t)psx_mod_read_half(LAYERS+10u)-shake;
-        if(last_room) { minimum=1040;maximum=1152; }
-        gpu_ws_set_view_bounds_override(first_door || shake || stairs || last_room,
-                                        minimum+shake,maximum+shake);
+        int low,high,other=room_limits(LAYERS,&low,&high);
+        gpu_ws_set_view_bounds_override(other,low,high);
     }
     gpu_ws_bg2d_begin_view_layer(cpu->gpr[4],psx_mod_read_word(0x1f800108u),6u);
 #if PSX_EXECUTION_ENHANCED
@@ -434,10 +451,28 @@ static void mmx4_object_begin(CPUState *cpu, uint32_t address) {
 static void mmx4_object_end(CPUState *cpu, uint32_t address) {
     (void)cpu;(void)address;finish_objects(psx_mod_read_word(0x1f800100u));
 }
-static void mmx4_actor_bounds(CPUState *cpu, uint32_t address) {
-    (void)address;
-    if ((int8_t)psx_mod_read_byte(cpu->gpr[4]+0x14u)>=0)
-        cpu->gpr[5]+=(uint32_t)psx_mod_widescreen_x_margin();
+/* 8002B1E8 (may live) and 8002B318 (is drawn) test a border around the original
+ * view. Put that border around the picture instead: actors that were awake one
+ * whole extra width away shot from where nobody could see them (#146). The
+ * picture is off centre at a room's ends and both tests are symmetric, so the
+ * actor is moved by the difference while they look. Sprites on a background
+ * layer have that layer's own picture, anywhere inside the margin. */
+static int mmx4_actor_bounds(CPUState *cpu, uint32_t address) {
+    int margin=psx_mod_widescreen_x_margin();
+    uint32_t actor=cpu->gpr[4];int layer=(int8_t)psx_mod_read_byte(actor+0x14u);
+    /* With split cameras the test first runs once per player, each with his own
+     * camera: whichever hook comes first, the picture is the seat's. */
+    if(looking || margin<=0 || layer<0 || mmx4_coop_split_bounds_pending(actor))return 0;
+    if(layer) { cpu->gpr[5]+=(uint32_t)margin;return 0; }
+    int left,right;mmx4_widescreen_reveal(LAYERS,&left,&right);
+    cpu->gpr[5]+=(uint32_t)((left+right+1)/2);
+    int shift=(right-left)/2;
+    if(!shift)return 0;
+    unsigned x=psx_mod_read_half(actor+10u);
+    psx_mod_write_half(actor+10u,(uint16_t)(x-(unsigned)shift));
+    looking=1;psx_dispatch_call(cpu,address,cpu->gpr[31]);looking=0;
+    psx_mod_write_half(actor+10u,(uint16_t)x);
+    return 1;
 }
 static int mmx4_fixed_draw(CPUState *cpu, uint32_t address) {
     if (psx_mod_widescreen_x_margin()<=0 || (int8_t)psx_mod_read_byte(cpu->gpr[4]+0x14u)<0)return 0;
@@ -502,6 +537,9 @@ static int mmx4_extra_placement(CPUState *cpu, uint32_t address) {
     }
     if (placement_is_trackable(record-3u)) {
         unsigned index;
+        if(supplemental_scan && (psx_mod_read_byte(record-3u)>>4&7u)!=scan_distance) {
+            cpu->gpr[2]=0;return 1;
+        }
         if(placement_state && psx_mod_widescreen_x_margin()>0 && placement_index(record-3u,&index) &&
            (psx_mod_read_byte(placement_state+32u+index/8u)&(1u<<(index&7u)))) {
             cpu->gpr[2]=0;psx_mod_counter_add("mmx4.renderer.respawn-suppressed",1);return 1;
@@ -541,7 +579,7 @@ static void mmx4_searchlight_scan(CPUState *cpu, uint32_t address) {
         }
         *cpu=saved;cpu->gpr[29]-=32u;
         uint32_t arg=cpu->gpr[29]+16u,old=psx_mod_read_word(arg);
-        PSXPlacementRect window=mmx4_placement_window(x,y,margin);
+        PSXPlacementRect window=mmx4_placement_window(x,y,margin,margin);
         cpu->gpr[4]=(uint32_t)window.left;cpu->gpr[5]=(uint32_t)window.right;
         cpu->gpr[6]=(uint32_t)window.top;cpu->gpr[7]=(uint32_t)window.bottom;
         psx_mod_write_word(arg,saved.gpr[4]);cpu->gpr[31]=0x800b6cb4u;
@@ -595,52 +633,67 @@ static void mmx4_scan_view(CPUState *cpu, uint32_t address) {
     if(table!=psx_mod_read_word(placement_state)) {
         mmx4_placement_reset(cpu,address);psx_mod_write_word(placement_state,table);
     }
-    PSXPlacementRect now=mmx4_placement_window(x,y,margin),old={
+    int left,right;mmx4_widescreen_reveal(LAYERS,&left,&right);
+    PSXPlacementRect now=mmx4_placement_window(x,y,left,right),old={
         (int32_t)psx_mod_read_word(placement_state+8),(int32_t)psx_mod_read_word(placement_state+12),
         (int32_t)psx_mod_read_word(placement_state+16),(int32_t)psx_mod_read_word(placement_state+20)};
+    int moved_x=x-(int16_t)psx_mod_read_half(LAYERS+22),moved_y=y-(int16_t)psx_mod_read_half(LAYERS+26);
     /* A killed placement stays visited while it is in the extended activation
      * area, except on the edge the camera moves towards, where the original
      * repeats its scan. Once it leaves, original respawn behavior is restored.
      * Bitmap and previous view live in snapshot/rollback memory, including save
-     * reloads. */
-    PSXPlacementRect edges[2];unsigned retries=0,edge_count=mmx4_placement_edges(now,
-        x-(int16_t)psx_mod_read_half(LAYERS+22),y-(int16_t)psx_mod_read_half(LAYERS+26),edges);
+     * reloads.
+     * Bits4..6 of a record's latch ask for an earlier start: 80028FEC moves the
+     * strip ahead of the camera out by the distance in800F4332. */
+    struct { PSXPlacementRect window,edges[2];unsigned edge_count,present,retry;int out; } group[8];
+    for(unsigned g=0;g<8;++g) {
+        int out=g?psx_mod_read_half(0x800F4332u+g*2u):0;
+        group[g].out=out;group[g].present=group[g].retry=0;
+        group[g].window=mmx4_placement_wider(now,out,0);
+        group[g].edge_count=mmx4_placement_edges(group[g].window,moved_x,0,group[g].edges);
+        group[g].edge_count+=mmx4_placement_edges(mmx4_placement_wider(now,0,out),0,moved_y,
+            group[g].edges+group[g].edge_count);
+    }
+    unsigned retries=0;
     for(unsigned i=0;i<PLACEMENT_COUNT && table+i*8u+8u<=0x80200000u;++i) {
         uint32_t record=table+i*8u,p=placement_state+32u+i/8u;unsigned mask=1u<<(i&7u);
         if(psx_mod_read_byte(record+3u)==255u)break;
         if(!placement_is_trackable(record))continue;
         int px=(int16_t)psx_mod_read_half(record+4u),py=(int16_t)psx_mod_read_half(record+6u);
-        int inside=psx_placement_contains(now,px,py),visited=(psx_mod_read_byte(p)&mask)!=0;
-        unsigned latch=psx_mod_read_byte(record);
+        unsigned latch=psx_mod_read_byte(record),g=latch>>4&7u;
+        int inside=psx_placement_contains(group[g].window,px,py),visited=(psx_mod_read_byte(p)&mask)!=0;
+        group[g].present=1;
         if(inside && (latch&1u))psx_mod_write_byte(p,psx_mod_read_byte(p)|mask);
-        else if(!inside) {
-            if(visited)psx_mod_write_byte(p,psx_mod_read_byte(p)&~mask);
-        } else if(!(latch&0x80u) && mmx4_coop_view_contains(edges,edge_count,px,py) &&
-                  !placement_is_boss(psx_mod_read_byte(record+3u),psx_mod_read_byte(record+1u))) {
+        else if(!(latch&0x81u) && mmx4_coop_view_contains(group[g].edges,group[g].edge_count,px,py) &&
+                !placement_is_boss(psx_mod_read_byte(record+3u),psx_mod_read_byte(record+1u))) {
             /* Removed itself, or found no free slot. */
             if(visited)psx_mod_write_byte(p,psx_mod_read_byte(p)&~mask);
-            ++retries;
-        }
+            group[g].retry=1;++retries;
+        } else if(!inside && visited)psx_mod_write_byte(p,psx_mod_read_byte(p)&~mask);
     }
-    PSXPlacementRect strips[6];unsigned count=psx_placement_exposed(old,now,
-        psx_mod_read_word(placement_state+4u)!=0,strips);
-    if(retries) {
-        for(unsigned i=0;i<edge_count;++i)strips[count++]=edges[i];
-        psx_mod_counter_add("mmx4.renderer.placement-retries",retries);
-    }
+    if(retries)psx_mod_counter_add("mmx4.renderer.placement-retries",retries);
+    int known=psx_mod_read_word(placement_state+4u)!=0;
     psx_mod_write_word(placement_state+4u,1);
     psx_mod_write_word(placement_state+8u,(uint32_t)now.left);psx_mod_write_word(placement_state+12u,(uint32_t)now.right);
     psx_mod_write_word(placement_state+16u,(uint32_t)now.top);psx_mod_write_word(placement_state+20u,(uint32_t)now.bottom);
     CPUState saved=*cpu;
-    for (unsigned side=0;side<count;++side) {
-        *cpu=saved;cpu->gpr[29]-=32u;uint32_t arg=cpu->gpr[29]+16u,old=psx_mod_read_word(arg);
-        cpu->gpr[4]=(uint32_t)strips[side].left;cpu->gpr[5]=(uint32_t)strips[side].right;
-        cpu->gpr[6]=(uint32_t)strips[side].top;cpu->gpr[7]=(uint32_t)strips[side].bottom;
-        psx_mod_write_word(arg,0u);cpu->gpr[31]=0x80028fa8u;
-        supplemental_scan=1;psx_dispatch_call(cpu,0x80028fecu,cpu->gpr[31]);supplemental_scan=0;
-        psx_mod_write_word(arg,old);
-        if (cpu->muldiv_ts_done>saved.muldiv_ts_done)saved.muldiv_ts_done=cpu->muldiv_ts_done;
-        if (cpu->gte_ts_done>saved.gte_ts_done)saved.gte_ts_done=cpu->gte_ts_done;
+    for(unsigned g=0;g<8;++g) {
+        if(!group[g].present)continue;
+        PSXPlacementRect strips[6];
+        unsigned count=psx_placement_exposed(mmx4_placement_wider(old,group[g].out,0),
+            group[g].window,known,strips);
+        for(unsigned i=0;group[g].retry && i<group[g].edge_count;++i)strips[count++]=group[g].edges[i];
+        for (unsigned side=0;side<count;++side) {
+            *cpu=saved;cpu->gpr[29]-=32u;uint32_t arg=cpu->gpr[29]+16u,was=psx_mod_read_word(arg);
+            cpu->gpr[4]=(uint32_t)strips[side].left;cpu->gpr[5]=(uint32_t)strips[side].right;
+            cpu->gpr[6]=(uint32_t)strips[side].top;cpu->gpr[7]=(uint32_t)strips[side].bottom;
+            psx_mod_write_word(arg,0u);cpu->gpr[31]=0x80028fa8u;
+            scan_distance=g;supplemental_scan=1;
+            psx_dispatch_call(cpu,0x80028fecu,cpu->gpr[31]);supplemental_scan=0;
+            psx_mod_write_word(arg,was);
+            if (cpu->muldiv_ts_done>saved.muldiv_ts_done)saved.muldiv_ts_done=cpu->muldiv_ts_done;
+            if (cpu->gte_ts_done>saved.gte_ts_done)saved.gte_ts_done=cpu->gte_ts_done;
+        }
     }
     *cpu=saved;
 }
@@ -667,8 +720,8 @@ static void mmx4_widescreen_activate(void) {
     static const uint32_t renderers[]={0x80024334u,0x80024920u,0x80024b9cu};
     for(unsigned i=0;i<3;++i)(void)psx_mod_register_function_entry_plugin("mmx4.widescreen",renderers[i],mmx4_object_begin);
     (void)psx_mod_register_function_entry_plugin("mmx4.widescreen",0x80024260u,mmx4_object_end);
-    (void)psx_mod_register_function_entry_plugin("mmx4.widescreen",0x8002b1e8u,mmx4_actor_bounds);
-    (void)psx_mod_register_function_entry_plugin("mmx4.widescreen",0x8002b318u,mmx4_actor_bounds);
+    (void)psx_mod_register_function_filter_plugin("mmx4.widescreen",0x8002b1e8u,mmx4_actor_bounds);
+    (void)psx_mod_register_function_filter_plugin("mmx4.widescreen",0x8002b318u,mmx4_actor_bounds);
     (void)psx_mod_register_function_filter_plugin("mmx4.widescreen",0x8002b288u,mmx4_fixed_draw);
     (void)psx_mod_register_function_filter_plugin("mmx4.widescreen",0x8002b3c0u,mmx4_fixed_draw);
     (void)psx_mod_register_function_filter_plugin("mmx4.widescreen",0x8002b160u,mmx4_fixed_lifetime);

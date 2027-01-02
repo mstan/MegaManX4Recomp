@@ -1353,11 +1353,11 @@ static unsigned eligible_regions(PSXPlacementRect regions[2]) {
     for(unsigned seat=0;seat<2;++seat) {
         uint32_t shadow=state+16u+seat*CAMERA_BYTES;
         views[seat]=(Mmx4CoopView){(int16_t)psx_mod_read_half(shadow+10),
-            (int16_t)psx_mod_read_half(shadow+14)};
+            (int16_t)psx_mod_read_half(shadow+14),0,0};
+        mmx4_widescreen_reveal(shadow,&views[seat].left,&views[seat].right);
     }
     int owner=mmx4_coop_lifecycle_paired_door()?-1:mmx4_coop_lifecycle_script_owner();
-    return mmx4_coop_view_regions(views,actors,owner,
-        psx_mod_widescreen_x_margin(),regions);
+    return mmx4_coop_view_regions(views,actors,owner,regions);
 }
 static uint32_t placement_table(void) {
     uint32_t pointer=mmx4_placement_table_pointer((int8_t)psx_mod_read_byte(MMX4_PLAY+12),
@@ -1434,7 +1434,8 @@ static int scan_players(CPUState *cpu,uint32_t address) {
         if(!actors[seat].active || (owner>=0 && owner!=(int)seat))continue;
         uint32_t shadow=state+16u+seat*CAMERA_BYTES;
         int x=(int16_t)psx_mod_read_half(shadow+10),y=(int16_t)psx_mod_read_half(shadow+14);
-        edge_count+=mmx4_placement_edges(mmx4_placement_window(x,y,psx_mod_widescreen_x_margin()),
+        int left,right;mmx4_widescreen_reveal(shadow,&left,&right);
+        edge_count+=mmx4_placement_edges(mmx4_placement_window(x,y,left,right),
             x-(int16_t)psx_mod_read_half(shadow+22),y-(int16_t)psx_mod_read_half(shadow+26),edges+edge_count);
     }
     for(unsigned index=0;index<MMX4_COOP_PLACEMENTS && table+index*8u+8u<=0x80200000u;++index) {
@@ -1467,6 +1468,9 @@ static int scan_players(CPUState *cpu,uint32_t address) {
     supplemental=scanning=0;
     psx_mod_counter_add("mmx4.coop.split-placement-scans",count);
     return mmx4_coop_finish(cpu,result);
+}
+int mmx4_coop_split_bounds_pending(uint32_t actor) {
+    return !bounds_call && available() && psx_mod_read_byte(actor+0x14u)<3u;
 }
 static int actor_bounds(CPUState *cpu,uint32_t address) {
     if(address==0x8002B160u && mmx4_coop_lifecycle_assessment_bounds(cpu,address))return 1;

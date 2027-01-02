@@ -18,10 +18,16 @@ int mmx4_coop_web_snapshot_ready(void);
 int mmx4_coop_web_snapshot(Mmx4SnapshotIO *s);
 int mmx4_coop_split_snapshot_ready(void);
 int mmx4_coop_split_snapshot(Mmx4SnapshotIO *s);
+/* Pixels the wide picture shows beyond each side of the original view, for the
+ * three-layer camera block at `camera`: a guest view or a player's own copy. */
+void mmx4_widescreen_reveal(uint32_t camera,int *left,int *right);
 int mmx4_widescreen_snapshot_ready(void);
+/* Split cameras: this actor test is still to be repeated per player. */
+int mmx4_coop_split_bounds_pending(uint32_t actor);
 int mmx4_widescreen_snapshot(Mmx4SnapshotIO *s);
 #include "mod_plugins.h"
 #include "mmx4_coop_views.h"
+#include "ws_view_anchor.h"
 #define MMX4_PLAYER 0x801418C8u
 #define MMX4_PLAY 0x801721C0u
 #define MMX4_VEHICLE 0x80173A30u
@@ -141,6 +147,9 @@ void mmx4_coop_lifecycle_tick(CPUState *cpu);
 int mmx4_coop_lifecycle_can_tick(void);
 /* -1 during ordinary play; otherwise the native shared script's seat. */
 int mmx4_coop_lifecycle_script_owner(void);
+/* What the one shared view shows beyond the original 320 pixels, the same on
+ * every netplay peer. Zero in 4:3. */
+void mmx4_coop_shared_view(WsViewAnchor *view);
 /* X's capsule textbox uses X's script/portraits, independently of P1's story. */
 int mmx4_coop_lifecycle_x_capsule_text(void);
 /* Both players retain their own views during an unfinished paired door. */

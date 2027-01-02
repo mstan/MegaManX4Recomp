@@ -29,6 +29,22 @@ int mmx4_coop_camera_world_ready(unsigned mode,unsigned phase,unsigned primary_s
 int mmx4_coop_views_requested(int online,const char *cameras) {
     return online && cameras && !strcmp(cameras,"split");
 }
+unsigned mmx4_coop_team_held(const int32_t now[2],const int32_t old[2],int camera_x,int left,int right) {
+    /* Centred on the pair, 240 pixels leave both heroes 40 pixels inside the
+     * original view. A wider view keeps the same border at its own edges,
+     * also where the camera stops at the end of a room. Nobody walks on once
+     * the partner is out of the picture: a boss room's lock moves the camera
+     * away from a hero who is still behind. */
+    int ahead=now[0]>now[1]?0:1;
+    if((int64_t)now[ahead]-now[!ahead]<=240*65536)return 0;
+    int all=left<=0 && right<=0;
+    unsigned held=0;
+    int64_t first=(camera_x-left)*(int64_t)65536,last=(camera_x+320+right)*(int64_t)65536,border=40*65536;
+    if(now[!ahead]<first || now[ahead]>last)all=1;
+    if(now[ahead]>old[ahead] && (all || now[ahead]>last-border))held|=1u<<ahead;
+    if(now[!ahead]<old[!ahead] && (all || now[!ahead]<first+border))held|=1u<<!ahead;
+    return held;
+}
 int mmx4_coop_view_death_bottom(int camera_y,int room_maximum_y) {
     /* Scripted lifts move their destination limits before the camera and
      * riders arrive. Falling boss entries instead need the deeper room floor. */
@@ -90,9 +106,13 @@ int mmx4_placement_prefetched(unsigned category,unsigned type) {
     }
 }
 static int signed_bound(int x) { return x<-32768?-32768:x>32767?32767:x; }
-PSXPlacementRect mmx4_placement_window(int camera_x,int camera_y,int margin) {
-    if(margin<0)margin=0;
-    return (PSXPlacementRect){signed_bound(camera_x-48-margin),signed_bound(camera_x+368+margin),
+PSXPlacementRect mmx4_placement_wider(PSXPlacementRect window,int x,int y) {
+    return (PSXPlacementRect){signed_bound(window.left-x),signed_bound(window.right+x),
+        signed_bound(window.top-y),signed_bound(window.bottom+y)};
+}
+PSXPlacementRect mmx4_placement_window(int camera_x,int camera_y,int left,int right) {
+    return (PSXPlacementRect){signed_bound(camera_x-48-(left>0?left:0)),
+        signed_bound(camera_x+368+(right>0?right:0)),
         signed_bound(camera_y-48),signed_bound(camera_y+288)};
 }
 unsigned mmx4_placement_edges(PSXPlacementRect window,int move_x,int move_y,PSXPlacementRect out[2]) {
@@ -113,12 +133,13 @@ unsigned mmx4_placement_edges(PSXPlacementRect window,int move_x,int move_y,PSXP
     return count;
 }
 unsigned mmx4_coop_view_regions(const Mmx4CoopView views[2],
-    const Mmx4CoopViewActor actors[2],int scene_owner,int margin,
+    const Mmx4CoopViewActor actors[2],int scene_owner,
     PSXPlacementRect regions[2]) {
     unsigned count=0;
     for(unsigned seat=0;seat<2;++seat) {
         if(!actors[seat].active || (scene_owner>=0 && scene_owner!=(int)seat))continue;
-        regions[count++]=mmx4_placement_window(views[seat].camera_x,views[seat].camera_y,margin);
+        regions[count++]=mmx4_placement_window(views[seat].camera_x,views[seat].camera_y,
+            views[seat].left,views[seat].right);
     }
     return count;
 }

@@ -96,3 +96,15 @@ registered timer stores are a selected set: this is **not** a completed
 semantic decompilation of every boss or every invulnerability phase.
 The latest historical single-slash report remains unconfirmed until the
 reported contrast itself is observed;157 stays open.
+
+## Shared camera in Widescreen (#151)
+
+The shared view held both heroes within 240 pixels of each other, which is the
+original 320-pixel view less 40 pixels on each side. Widescreen kept that
+distance, so the added picture could not be used. Both may now move until 40
+pixels from the edges the wide picture really has, also at a room's end, where
+all of the added picture is on one side (`mmx4_coop_team_held`). Within 240
+pixels nobody is held, as before, and nobody walks on once the partner is
+outside the picture (a boss room's lock can leave him behind). Online the edges
+come from the match's agreed aspect and the game's own camera limits, never
+from a peer's own window.
